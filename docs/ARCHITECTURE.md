@@ -1,6 +1,6 @@
 # Architecture — `logistics-ops`
 
-> **Release Scope:** `v0.1.0` Core Domain Spine + `v0.2.0` Node 1: Warehouse Inbound & Z3 Slotting Gate (`FEAT-001`..`FEAT-004`)  
+> **Release Scope:** `v0.1.0` Core Domain Spine + `v0.2.0` Node 1 (Warehouse Inbound & Z3 Slotting) + `v0.3.0` Node 2 (Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate) (`FEAT-001`..`FEAT-006`)  
 > **Reference Documents:** [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) · [ENGINEERING_PROFILE.md](ENGINEERING_PROFILE.md)
 
 ---
@@ -13,16 +13,17 @@
 
 ---
 
-## 2. Package Layout (`v0.1.0` – `v0.2.0`)
+## 2. Package Layout (`v0.1.0` – `v0.3.0`)
 
 ```text
 src/logistics_ops/
-├── __init__.py    # Public domain, FSM, store, CEGIS, and warehouse exports
+├── __init__.py    # Public domain, FSM, store, CEGIS, warehouse, and customs exports
 ├── models.py      # Immutable Pydantic v2 domain models, enums, ISO & hash helpers
 ├── fsm.py         # Pure deterministic Order Lifecycle FSM & idempotent event replay
 ├── store.py       # Thread-safe append-only DuckDB audit store (sync + asyncio.to_thread)
 ├── cegis.py       # Bounded CEGIS orchestrator & httpx/Ollama proposal client protocol
-└── warehouse.py   # Node 1 (Knuspr): ASN receiving reconciliation & Z3 SMT slotting gate
+├── warehouse.py   # Node 1 (Knuspr): ASN receiving reconciliation & Z3 SMT slotting gate
+└── customs.py     # Node 2 (DHL): Cross-border HS/TARIC mapper & Z3 SMT compliance gate
 ```
 
 | Module | Feature | Responsibility | Concurrency & Purity Contract |
@@ -32,6 +33,7 @@ src/logistics_ops/
 | `store.py` | `FEAT-002` | Append-only `DuckDB` ledger with monotonic `(trace_id, iteration)` key | `threading.Lock` critical sections + `asyncio.to_thread` wrappers |
 | `cegis.py` | `FEAT-002` | Bounded `max_iters` repair loop with fail-closed `ESCALATED_MANUAL` exit | Async `httpx` client abstraction; never mutates state on `UNSAT` |
 | `warehouse.py` | `FEAT-003`, `FEAT-004` | Deterministic + CEGIS ASN reconciliation, `Z3` slotting gate & optimizer | Pure deterministic matching/SMT verification; async CEGIS wrappers |
+| `customs.py` | `FEAT-005`, `FEAT-006` | Deterministic + CEGIS HS/TARIC mapper, `Z3` customs compliance gate & FSM/audit wiring | Pure exact `Decimal`/`z3.RealVal` verification; async CEGIS fallback |
 
 ---
 
@@ -186,7 +188,54 @@ Let $x_{i,b} \in \mathbb{B}$ denote assigning SKU $i \in S$ (with quantity $q_i 
 
 ---
 
-## 6. Risk and Control Matrix
+## 6. Node 2: Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate (`v0.3.0` — `FEAT-005` & `FEAT-006`)
+
+`customs.py` implements the DHL cross-border customs brokerage boundary as two strictly verified stages feeding `OrderLifecycleFSM` (`SLOTTED` -> `CUSTOMS_CLEARED` / `HOLD_CUSTOMS`) and `DuckDBAuditStore`:
+
+1. **Semantic + Deterministic HS/TARIC Taxonomy Mapper (`FEAT-005`):**
+   - `DEFAULT_HS_TAXONOMY` provides an authoritative local `HSTaxonomyEntry` registry (`hs_code` 6–10 digits `^[0-9]{6,10}$`, 2-digit `chapter` prefix guard, `required_attributes`, `max_battery_wh`, `prohibited_destinations`, and `requires_export_license`) covering electronics & lithium batteries (Ch. 85), textiles & apparel (Ch. 61–62), foodstuffs/coffee/tea/supplements (Ch. 09, 21), cosmetics & industrial chemicals (Ch. 33, 38), and dual-use/restricted optics & ICs (Ch. 85, 90).
+   - `map_customs_taxonomy_deterministic(...)` scores each `CustomsProductInput` via normalized keyword/token matching, singular/Levenshtein fuzzy tolerance, deterministic description attribute extraction (`battery_wh`, `un_code`, fiber percentages), and chapter attribute-signature alignment. It emits a strictly descending top-K `CustomsMappingResult` (`DEFAULT_CUSTOMS_TOP_K=3`) and enforces both minimum confidence (`DEFAULT_CUSTOMS_CONFIDENCE_THRESHOLD=0.75`) and ambiguity margin (`DEFAULT_CUSTOMS_AMBIGUITY_MARGIN=0.08`) before selecting a candidate.
+   - Ambiguous or low-confidence lines optionally delegate to `run_customs_mapping_cegis(...)` (`CEGISOrchestrator` on `PipelineNode.CUSTOMS_TAXONOMY`), whose symbolic gate blocks hallucinated tariff codes (`UNKNOWN_HS_CODE:*`), line-ID drift (`LINE_ID_MISMATCH:*`), and low confidence (`LOW_MAPPING_CONFIDENCE:*`), logging every repair iteration into `DuckDBAuditStore` and failing closed when `max_iters` is exhausted.
+2. **Z3 SMT Customs Compliance Gate (`FEAT-006`):**
+   - `verify_customs_z3(...)` encodes every declaration line and shipment-level monetary/weight conservation invariant into `z3.Solver(unsat_core=True)` using exact `Decimal` -> `z3.RealVal` rational arithmetic (zero binary float drift). Merchant `product.attributes` strictly override LLM-extracted attributes so untrusted proposals cannot mask known non-compliant values.
+   - Iterative assumption removal extracts the complete, deterministic sorted `unsat_core()` across all violated rules and pairs it with concise human-readable `violations` inside `CustomsComplianceVerdict`.
+   - `evaluate_customs_clearance(...)` (pure sync) and `evaluate_customs_clearance_async(...)` (with optional `ProposalClient` CEGIS fallback) wire mapping, `verify_customs_z3(...)`, `synthesize_customs_event(...)`, `apply_customs_event(...)`, and append-only `DuckDBAuditStore` audit logging into a single fail-closed `CustomsClearanceReport`.
+
+### 6.1 Cross-Border Customs Mapping & Compliance Pipeline
+
+```mermaid
+flowchart LR
+    Prod["CustomsProductInput + HSTaxonomyEntry Registry"] --> DetMap["map_customs_taxonomy_deterministic()"]
+    DetMap -->|"High Confidence & Margin"| Gate["Z3 Compliance Gate (verify_customs_z3)"]
+    DetMap -->|"Ambiguous / Below Threshold"| CegisMap["Optional CEGIS Mapper (run_customs_mapping_cegis)"]
+    CegisMap -->|"Verified HS/TARIC"| Gate
+    CegisMap -->|"ESCALATED_MANUAL / Abstain"| Hold["OrderEvent: HOLD_CUSTOMS"]
+    Gate -->|"SAT"| Cleared["OrderEvent: CUSTOMS_CLEARED -> OrderLifecycleFSM"]
+    Gate -->|"UNSAT + unsat_core()"| Hold
+    CegisMap -.->|"AuditRecord"| Audit[("DuckDBAuditStore")]
+    Gate -.->|"AuditRecord"| Audit
+```
+
+### 6.2 Z3 Compliance Constraint Encoding Table (`FEAT-006`)
+
+Let $L$ be the sorted set of declaration lines (`line_id`), $R$ be the authoritative `HSTaxonomyEntry` registry, $w_\ell, v_\ell \in \mathbb{Q}$ be exact `z3.RealVal` net weight (kg) and FX-converted line value in EUR derived from `Decimal`, and $T_{\text{dm}} \in \mathbb{Q}_{\ge 0}$ be the corridor *de minimis* threshold in EUR.
+
+| Rule # | Invariant | Formal Z3 SMT Encoding | Tracked `unsat_core()` Label Pattern |
+| :--- | :--- | :--- | :--- |
+| **1a** | Line Alignment & Confidence | Rejects unknown/duplicate/missing line proposals; optional $c_\ell \ge c_{\min}$ | `UNKNOWN_LINE_ID:{line}`, `DUPLICATE_LINE_PROPOSAL:{line}`, `MISSING_PROPOSAL:{line}`, `LOW_CONFIDENCE:{line}` |
+| **1b** | Registry Existence & Prefix | $h_\ell \in R \land (\text{entry}(h_\ell).\text{chapter} = h_\ell[0..2])$ | `UNKNOWN_HS_CODE:{line}:{hs_code}`, `HIERARCHY_MISMATCH:{line}:{hs_code}` |
+| **2a** | Textile Fiber Completeness (Ch. 61–62) | $\forall f \in F_\ell:\; 0 < p_{\ell,f} \le 100 \;\land\; \sum_{f \in F_\ell} p_{\ell,f} = 100$ | `MISSING_ATTRIBUTE:{line}:fiber_composition`, `INVALID_FIBER_COMPOSITION:{line}`, `INVALID_FIBER_PCT:{line}:{fiber}`, `TEXTILE_COMPOSITION_NOT_100:{line}` |
+| **2b** | Lithium Battery Wh & UN Code (Ch. 85) | $0 < \text{wh}_\ell \le \text{max\_battery\_wh}(h_\ell) \;\land\; \text{un}_\ell \in \{\text{UN3480},\text{UN3481},\text{UN3090},\text{UN3091}\}$ | `MISSING_ATTRIBUTE:{line}:battery_wh`, `INVALID_BATTERY_WH:{line}`, `BATTERY_WH_EXCEEDED:{line}`, `INVALID_UN_CODE:{line}` |
+| **2c** | Chapter Required Attributes | $\forall a \in \text{entry}(h_\ell).\text{required\_attributes}:\; \text{present}(\ell, a)$ | `MISSING_ATTRIBUTE:{line}:{attr}` |
+| **3a** | Destination Embargo / Prohibited Goods | $\text{dest}_\ell \notin \text{entry}(h_\ell).\text{prohibited\_destinations}$ | `PROHIBITED_DESTINATION:{line}:{country}` |
+| **3b** | Mandatory Export License | $\text{entry}(h_\ell).\text{requires\_export\_license} \implies \text{has\_license}(\ell)$ | `EXPORT_LICENSE_MISSING:{line}:{hs_code}` |
+| **4a** | Positive Net Weight & Line Value | $\forall \ell \in L:\; w_\ell > 0 \;\land\; v_\ell > 0$ (with valid FX rate) | `NON_POSITIVE_NET_WEIGHT:{line}`, `ZERO_DECLARED_VALUE:{line}`, `UNSUPPORTED_CURRENCY:{line}:{ccy}` |
+| **4b** | Value & Weight Conservation | $V_{\text{decl}} = \sum_{\ell \in L} v_\ell \land V_{\text{decl}} > 0$ (and $W_{\text{decl}} = \sum_{\ell \in L} w_\ell$ when supplied) | `VALUE_CONSERVATION_MISMATCH`, `ZERO_DECLARED_TOTAL`, `WEIGHT_CONSERVATION_MISMATCH` |
+| **4c** | Corridor *De Minimis* & Declaration Caps | `duty_exempt` $\implies V_{\text{decl}} \le T_{\text{dm}}$; `formal_declaration=False` $\implies V_{\text{decl}} \le T_{\text{dm}}$; optional $V_{\text{decl}} \le V_{\text{cap}}$ | `DE_MINIMIS_EXCEEDED`, `FORMAL_DECLARATION_REQUIRED`, `DECLARATION_CAP_EXCEEDED` |
+
+---
+
+## 7. Risk and Control Matrix
 
 | Risk ID | Threat / Failure Mode | Deterministic Control | Verification Oracle |
 | :--- | :--- | :--- | :--- |
@@ -198,3 +247,6 @@ Let $x_{i,b} \in \mathbb{B}$ denote assigning SKU $i \in S$ (with quantity $q_i 
 | **RSK-006** | Messy receiving logs or hallucinated SKU IDs causing silent inventory drift | Normalized token/Levenshtein matcher with ambiguity margin, catalog-gated `CEGIS` fallback (`UNKNOWN_SKU_ID`, honest abstain), exact variance conservation, and fail-closed `HOLD_DISCREPANCY` FSM event | Offline Knuspr receiving log fixtures & `Hypothesis` quantity conservation tests |
 | **RSK-007** | Unsafe warehouse bin placement (thermal breach, overload, chemical/food mixing, heavy crushing fragile) | `z3.Solver(unsat_core=True)` exact `RealVal` SMT verifier enforcing all 5 slotting invariants with complete iterative `unsat_core()` label extraction | Seeded unsafe-proposal matrix & `Hypothesis` randomized warehouse slotting tests (`0.0%` false-`SAT`) |
 | **RSK-008** | Non-deterministic or stuck slotting optimization under infeasible pallets | Deterministic `z3.Optimize()` solver (sorted IDs, lexicographic tie-breaking, cross-verified by `verify_slotting_z3()`) + bounded `run_slotting_cegis()` self-repair with fail-closed `ESCALATED_MANUAL` exit | `MockTransport` CEGIS self-repair trajectories & infeasible-pallet fail-closed tests |
+| **RSK-009** | Hallucinated, structurally invalid, or ambiguous HS/TARIC tariff codes causing border rejections | Authoritative `HSTaxonomyEntry` registry (`^[0-9]{6,10}$` + 2-digit chapter guard), top-K deterministic scorer with confidence (`0.75`) and ambiguity margin (`0.08`) gates, and `run_customs_mapping_cegis()` rejecting `UNKNOWN_HS_CODE:*` | Taxonomy contract tests, ambiguous-product benchmark, and `MockTransport` CEGIS hallucination-repair tests |
+| **RSK-010** | Missing or non-compliant chapter technical declarations (textile composition != 100%, lithium battery Wh > cap or missing UN code, LLM overwriting merchant attributes) | `verify_customs_z3()` exact `Decimal` -> `z3.RealVal` SMT proofs with merchant-attribute precedence, exact 100% fiber sum conservation, and chapter battery/UN/attribute checks | Seeded compliance defect matrix & `Hypothesis` randomized fiber/battery fuzzing (`0.0%` false-`SAT`) |
+| **RSK-011** | Embargoed destinations, missing export licenses, zero-value/weight drift, or *de minimis* cap breaches causing regulatory penalties | Z3 SMT enforcement of `PROHIBITED_DESTINATION:*`, `EXPORT_LICENSE_MISSING:*`, positive net weight, EUR value conservation, and *de minimis* / declaration cap rules wired fail-closed to `OrderState.HOLD_CUSTOMS` and `DuckDBAuditStore` | Corridor *de minimis* boundary tests, dual-use license/embargo tests, and end-to-end FSM + `DuckDB` audit persistence tests |
