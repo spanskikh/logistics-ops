@@ -2,6 +2,15 @@
 
 All notable changes to `logistics-ops` are documented in this file.
 
+## [0.3.0] - 2026-11-29
+### Added
+- **FEAT-005:** Implemented authoritative `HSTaxonomyEntry` registry (`DEFAULT_HS_TAXONOMY`) and deterministic + `CEGIS`-backed HS/TARIC taxonomy mapper (`map_customs_taxonomy`, `run_customs_mapping_cegis`) with attribute extraction and hallucinated tariff rejection (`UNKNOWN_HS_CODE:*`) (`customs.py`).
+- **FEAT-006:** Implemented exact `Decimal`/`z3.RealVal` customs compliance verifier (`verify_customs_z3`) enforcing exact 100% textile fiber sums, lithium battery `Wh`/UN code limits, destination embargoes, mandatory export licenses, and *de minimis* caps wired to `OrderLifecycleFSM` (`CUSTOMS_CLEARED` / `HOLD_CUSTOMS`) and `DuckDBAuditStore`.
+
+### Verification Evidence
+- Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues across `16` files).
+- Offline Test & Property Suite: `pytest -v -m "not integration"` (`385` passed in `8.11s`, including `31` new customs tests, `@seed`-deterministic `Hypothesis` regulatory soundness oracles, and `httpx.MockTransport` CEGIS hallucination-repair trajectories).
+
 ## [0.2.0] - 2026-11-29
 ### Added
 - **FEAT-003:** Implemented deterministic token/Levenshtein and `CEGIS`-backed semantic ASN receiving reconciliation (`reconcile_receiving_asn`) with exact quantity conservation and `SLOTTED` / `HOLD_DISCREPANCY` FSM event synthesis (`warehouse.py`).
