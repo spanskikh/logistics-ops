@@ -1,6 +1,6 @@
 # Architecture — `logistics-ops`
 
-> **Release Scope:** `v0.1.0` Walking Skeleton (Core Domain Spine, Order Lifecycle FSM, DuckDB Audit Store, Bounded CEGIS Harness)  
+> **Release Scope:** `v0.1.0` Core Domain Spine + `v0.2.0` Node 1: Warehouse Inbound & Z3 Slotting Gate (`FEAT-001`..`FEAT-004`)  
 > **Reference Documents:** [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) · [ENGINEERING_PROFILE.md](ENGINEERING_PROFILE.md)
 
 ---
@@ -13,15 +13,16 @@
 
 ---
 
-## 2. Package Layout (`v0.1.0`)
+## 2. Package Layout (`v0.1.0` – `v0.2.0`)
 
 ```text
 src/logistics_ops/
-├── __init__.py    # Public v0.1.0 domain, FSM, store, and CEGIS exports
+├── __init__.py    # Public domain, FSM, store, CEGIS, and warehouse exports
 ├── models.py      # Immutable Pydantic v2 domain models, enums, ISO & hash helpers
 ├── fsm.py         # Pure deterministic Order Lifecycle FSM & idempotent event replay
 ├── store.py       # Thread-safe append-only DuckDB audit store (sync + asyncio.to_thread)
-└── cegis.py       # Bounded CEGIS orchestrator & httpx/Ollama proposal client protocol
+├── cegis.py       # Bounded CEGIS orchestrator & httpx/Ollama proposal client protocol
+└── warehouse.py   # Node 1 (Knuspr): ASN receiving reconciliation & Z3 SMT slotting gate
 ```
 
 | Module | Feature | Responsibility | Concurrency & Purity Contract |
@@ -30,6 +31,7 @@ src/logistics_ops/
 | `fsm.py` | `FEAT-001` | Directed acyclic Order Lifecycle FSM & duplicate `event_id` guard | Pure side-effect-free transition functions returning new snapshots |
 | `store.py` | `FEAT-002` | Append-only `DuckDB` ledger with monotonic `(trace_id, iteration)` key | `threading.Lock` critical sections + `asyncio.to_thread` wrappers |
 | `cegis.py` | `FEAT-002` | Bounded `max_iters` repair loop with fail-closed `ESCALATED_MANUAL` exit | Async `httpx` client abstraction; never mutates state on `UNSAT` |
+| `warehouse.py` | `FEAT-003`, `FEAT-004` | Deterministic + CEGIS ASN reconciliation, `Z3` slotting gate & optimizer | Pure deterministic matching/SMT verification; async CEGIS wrappers |
 
 ---
 
@@ -136,7 +138,55 @@ sequenceDiagram
 
 ---
 
-## 5. Risk and Control Matrix
+## 5. Node 1: Warehouse Inbound & Z3 Slotting Gate (`v0.2.0` — `FEAT-003` & `FEAT-004`)
+
+`warehouse.py` implements the Knuspr warehouse inbound boundary as two strictly verified stages feeding the Order Lifecycle FSM and `DuckDBAuditStore`:
+
+1. **Semantic + Deterministic Receiving Reconciliation (`FEAT-003`):**
+   - `reconcile_receiving_asn(...)` matches messy `ReceivingLogLine` descriptions and optional `scanned_sku_hint` values against the authoritative `SKUSpec` catalog using exact SKU-ID lookup followed by normalized token + Levenshtein-ratio scoring with an explicit ambiguity margin (`DEFAULT_MATCH_THRESHOLD=0.72`, `DEFAULT_AMBIGUITY_MARGIN=0.08`).
+   - Ambiguous free-text lines optionally delegate to `CEGISOrchestrator` (`SemanticSKUMatchProposal`) where the symbolic gate blocks hallucinated `sku_id` values (`UNKNOWN_SKU_ID:*`), enforces line-ID alignment and minimum confidence, and permits honest fail-closed abstention (`matched_sku_id=None` -> `UNRECOGNIZED`).
+   - Matched quantities are aggregated per SKU against `ASNLine` expectations with exact arithmetic conservation (`variance_qty == received_qty - expected_qty`), classifying each line as `MATCHED`, `SHORTAGE`, `OVERAGE`, or `UNRECOGNIZED`. Any discrepancy synthesizes a deterministic `OrderState.HOLD_DISCREPANCY` event; full match synthesizes an `OrderState.SLOTTED` candidate event.
+2. **Z3 SMT Warehouse Slotting Gate & Optimizer (`FEAT-004`):**
+   - `verify_slotting_z3(...)` encodes the candidate `SlottingProposal` as concrete assignments into `z3.Solver()` (`unsat_core=True`) and evaluates all five physical/regulatory invariants as tracked assumptions using exact rational `z3.RealVal` arithmetic (preventing binary float drift). Iterative assumption removal extracts the complete, deterministic sorted `unsat_core()` across all violated rules.
+   - `synthesize_optimal_slotting(...)` solves the full assignment search problem via `z3.Optimize()`, minimizing dock-to-bin aisle/bay travel distance and keeping co-occurring SKUs (`co_occurrence_group`) in the same aisle and adjacent bays (`|bay_i - bay_j| <= 1`), with deterministic lexicographic tie-breaking and immediate `verify_slotting_z3(...)` cross-verification.
+   - `run_slotting_cegis(...)` wires `verify_slotting_z3(...)` into `CEGISOrchestrator` so `UNSAT` LLM slotting proposals self-repair from Z3 `unsat_core()` labels within `max_iters`, failing closed (`ESCALATED_MANUAL`) on impossible warehouse states.
+
+### 5.1 Warehouse Inbound & Slotting Pipeline
+
+```mermaid
+flowchart LR
+    ASN["ASNLine + SKUSpec Catalog"] --> Recon["reconcile_receiving_asn()"]
+    Logs["Messy ReceivingLogLine"] --> Det["Token + Levenshtein Matcher"]
+    Det -->|"High Margin Match"| Recon
+    Det -->|"Ambiguous"| SemCEGIS["Optional CEGIS Semantic Fallback"]
+    SemCEGIS -->|"Catalog-Verified SKU or Abstain"| Recon
+    Recon -->|"Any Variance / Unrecognized"| Hold["OrderEvent: HOLD_DISCREPANCY"]
+    Recon -->|"All MATCHED"| SlotGate["Z3 Slotting Gate (verify_slotting_z3 / run_slotting_cegis)"]
+    Opt["synthesize_optimal_slotting() (z3.Optimize)"] --> SlotGate
+    SlotGate -->|"SAT"| Slotted["OrderEvent: SLOTTED -> OrderLifecycleFSM"]
+    SlotGate -->|"UNSAT + unsat_core()"| Repair["CEGIS Repair Loop / ESCALATED_MANUAL"]
+    SlotGate -.->|"AuditRecord"| Audit[("DuckDBAuditStore")]
+```
+
+### 5.2 Z3 Constraint Encoding Table (`FEAT-004`)
+
+Let $x_{i,b} \in \mathbb{B}$ denote assigning SKU $i \in S$ (with quantity $q_i \ge 1$) to bin $b \in B$, and let $w_i, v_i \in \mathbb{Q}_{>0}$ be exact `z3.RealVal` unit weight (kg) and volume ($\text{cm}^3$) derived from `Decimal(str(...))`. Let $\text{is\_fragile}(i) \iff i.\text{fragile} \lor (i.\text{cargo\_class} = \text{fragile})$, $\text{is\_heavy}(i) \iff (i.\text{unit\_weight\_kg} > 10.0) \lor (i.\text{cargo\_class} = \text{heavy})$, and $\text{is\_chem}(i) \iff i.\text{cargo\_class} \in \{\text{chemical}, \text{hazmat}\}$.
+
+| Rule # | Invariant | Formal Z3 SMT Encoding | Tracked `unsat_core()` Label Pattern |
+| :--- | :--- | :--- | :--- |
+| **1a** | Catalog & Bin Existence | Rejects unknown SKU/bin IDs and duplicate SKU lines via tracked `BoolVal(False)` | `UNKNOWN_SKU:{sku}`, `UNKNOWN_BIN:{sku}:{bin}`, `DUPLICATE_SKU_ASSIGNMENT:{sku}` |
+| **1b** | Exactly-One Bin per SKU | $\forall i \in S:\; \sum_{b \in B} \text{If}(x_{i,b}, 1, 0) = 1$ (and $q_i = q_i^{\text{expected}}$ when provided) | `EXACTLY_ONE_BIN:{sku}`, `QUANTITY_MISMATCH:{sku}` |
+| **2** | Thermal Zone Compatibility | $\forall i \in S, b \in B:\; (i.\text{temp\_zone} \neq b.\text{temp\_zone}) \implies \neg x_{i,b}$ | `TEMP_ZONE_MISMATCH:{sku}:{bin}` |
+| **3a** | Bin Cumulative Weight Cap | $\forall b \in B:\; W_b^{\text{cur}} + \sum_{i \in S} \text{If}(x_{i,b}, w_i \cdot q_i, 0) \le W_b^{\max}$ | `WEIGHT_CAP_EXCEEDED:{bin}` |
+| **3b** | Bin Cumulative Volume Cap | $\forall b \in B:\; V_b^{\text{cur}} + \sum_{i \in S} \text{If}(x_{i,b}, v_i \cdot q_i, 0) \le V_b^{\max}$ | `VOLUME_CAP_EXCEEDED:{bin}` |
+| **4** | Chemical/Hazmat vs. Food Segregation | $\forall b \in B, \forall (i,j) \in S^2:\; (\text{is\_chem}(i) \land \text{is\_food}(j)) \implies \neg(x_{i,b} \land x_{j,b})$ | `SEGREGATION_CHEM_FOOD:{bin}:{chem_sku}:{food_sku}` |
+| **5a** | Fragile Bin Eligibility | $\forall i \in S, b \in B:\; (\text{is\_fragile}(i) \land \neg b.\text{allow\_fragile}) \implies \neg x_{i,b}$ | `FRAGILE_BIN_FORBIDDEN:{sku}:{bin}` |
+| **5b** | Fragile vs. Heavy Segregation | $\forall b \in B, \forall i \neq j \in S:\; (\text{is\_fragile}(i) \land \text{is\_heavy}(j)) \implies \neg(x_{i,b} \land x_{j,b})$ | `SEGREGATION_HEAVY_FRAGILE:{bin}:{fragile_sku}:{heavy_sku}` |
+| **6** | `z3.Optimize()` Objective | $\min \sum_i \big(10(a_i - 1) + (p_i - 1)\big) + \sum_{\text{co-occ}(i,j)} \big(P_{\text{non-adj}} + 10|a_i-a_j| + |p_i-p_j|\big)$ | Lexicographic tie-break on sorted bin index; cross-checked by `verify_slotting_z3()` |
+
+---
+
+## 6. Risk and Control Matrix
 
 | Risk ID | Threat / Failure Mode | Deterministic Control | Verification Oracle |
 | :--- | :--- | :--- | :--- |
@@ -145,3 +195,6 @@ sequenceDiagram
 | **RSK-003** | Unbounded CEGIS repair loop or silent state corruption | Hard `max_iters` fail-closed guard (`ESCALATED_MANUAL`) & append-only `DuckDB` audit log | `httpx.MockTransport` convergence & persistence tests |
 | **RSK-004** | Out-of-order or duplicate partner webhooks corrupting order state | Strict DAG `ALLOWED_TRANSITIONS` table, terminal-state lock, and idempotent `event_id` deduplication | `Hypothesis` stateful FSM testing (>= 500 event sequences) |
 | **RSK-005** | Concurrent audit writes dropping rows or overwriting history | `threading.Lock` serialized transactions + `PRIMARY KEY (trace_id, iteration)` monotonic check | Multi-threaded 20-worker parallel `DuckDB` persistence test |
+| **RSK-006** | Messy receiving logs or hallucinated SKU IDs causing silent inventory drift | Normalized token/Levenshtein matcher with ambiguity margin, catalog-gated `CEGIS` fallback (`UNKNOWN_SKU_ID`, honest abstain), exact variance conservation, and fail-closed `HOLD_DISCREPANCY` FSM event | Offline Knuspr receiving log fixtures & `Hypothesis` quantity conservation tests |
+| **RSK-007** | Unsafe warehouse bin placement (thermal breach, overload, chemical/food mixing, heavy crushing fragile) | `z3.Solver(unsat_core=True)` exact `RealVal` SMT verifier enforcing all 5 slotting invariants with complete iterative `unsat_core()` label extraction | Seeded unsafe-proposal matrix & `Hypothesis` randomized warehouse slotting tests (`0.0%` false-`SAT`) |
+| **RSK-008** | Non-deterministic or stuck slotting optimization under infeasible pallets | Deterministic `z3.Optimize()` solver (sorted IDs, lexicographic tie-breaking, cross-verified by `verify_slotting_z3()`) + bounded `run_slotting_cegis()` self-repair with fail-closed `ESCALATED_MANUAL` exit | `MockTransport` CEGIS self-repair trajectories & infeasible-pallet fail-closed tests |
