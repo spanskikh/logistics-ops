@@ -1239,6 +1239,7 @@ def synthesize_optimal_slotting(
     }
     aisle_of = [z3.Int(f"aisle_{s_idx}") for s_idx in range(len(ordered_skus))]
     bay_of = [z3.Int(f"bay_{s_idx}") for s_idx in range(len(ordered_skus))]
+    bin_idx_of = [z3.Int(f"bin_idx_{s_idx}") for s_idx in range(len(ordered_skus))]
 
     # Hard Rule 1 & coordinate bindings
     for s_idx, sku in enumerate(ordered_skus):
@@ -1255,6 +1256,7 @@ def synthesize_optimal_slotting(
                     z3.And(
                         aisle_of[s_idx] == bin_obj.aisle,
                         bay_of[s_idx] == bin_obj.bay,
+                        bin_idx_of[s_idx] == b_idx,
                     ),
                 )
             )
@@ -1341,15 +1343,10 @@ def synthesize_optimal_slotting(
     primary_obj = z3.Sum(travel_terms) + (
         z3.Sum(co_occ_terms) if co_occ_terms else z3.IntVal(0)
     )
-    tie_break_obj = z3.Sum(
-        [
-            z3.If(x[(s_idx, b_idx)], b_idx, 0)
-            for s_idx in range(len(ordered_skus))
-            for b_idx in range(len(ordered_bins))
-        ]
-    )
+    opt.set("priority", "lex")
     opt.minimize(primary_obj)
-    opt.minimize(tie_break_obj)
+    for s_idx in range(len(ordered_skus)):
+        opt.minimize(bin_idx_of[s_idx])
 
     if opt.check() != z3.sat:
         core_labels = _diagnose_infeasible_slotting(
