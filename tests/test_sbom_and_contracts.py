@@ -157,7 +157,7 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
         meta = tomllib.loads((candidate / "pyproject.toml").read_text(encoding="utf-8"))
         assert meta["project"]["requires-python"] == ">=3.12"
         if svc.name == "logistics-ops":
-            assert meta["project"]["version"] == "0.4.0"
+            assert meta["project"]["version"] == "1.0.0"
             continue
         assert meta["project"]["version"] in {"0.10.0", "0.10.1", "0.10.2", "1.0.0"}
         mcp_test = candidate / "tests" / "test_mcp_contracts.py"

@@ -58,7 +58,7 @@ Reproduce the offline 3-node `SAT`/`UNSAT` pipeline demo, `Z3` SMT/Optimize + `H
 .venv/bin/python -m logistics_ops.sbom --generate --output sbom.cdx.json --verify --format summary
 ```
 
-## Operational Nodes (`v0.1.0` – `v0.4.0`)
+## Operational Nodes (`v0.1.0` – `v1.0.0`)
 
 | Node / Layer | Module | Symbolic Gate & Verification Guarantees |
 | :--- | :--- | :--- |

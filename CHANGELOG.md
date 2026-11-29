@@ -2,6 +2,14 @@
 
 All notable changes to `logistics-ops` are documented in this file.
 
+## [1.0.0] - 2026-11-29 — CR-035 (`FEAT-013`): 6-Repository Cluster Promotion & `v1.0.0` Baseline Freeze
+### Added & Changed
+- **CR-035 (`FEAT-013`, `CAPA-011`, `CAPA-018`):** Promoted public `spanskikh/logistics-ops` as the 5th product member (`E1`) of the 6-repository `spanskikh` neuro-symbolic verification cluster (`19` disjoint `FastMCP` `stdio` tools, Hop 5 in `sandbox_init.orchestrator`, `UAT-6` & 30-case adversarial gate coverage, `rhino` `db_ram_gb=1, reserve_gb=3` budget allocation), synchronized `[project].version = "1.0.0"` and `logistics_ops.__version__ = "1.0.0"`, and aligned `README.md`, `docs/ARCHITECTURE.md`, `docs/ENGINEERING_PROFILE.md`, and `docs/PRODUCT_ROADMAP.md` to `v1.0.0` (retaining `LOG-FEAT-001..008` and `CAPA-018` 7-pillar Goal-Traceability).
+
+### Verification Evidence
+- Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues), `sandbox_init.release_audit --all-repos --target-version 1.0.0 --check-sdlc --require-symlinks --check-compliance-doc --check-goals` (`passed=True`, `violations=0`).
+- Offline Test & Property Suite: `pytest -v -m "not integration"` (`425 passed, 1 deselected`: unit, `@seed`-deterministic `Hypothesis` soundness oracles, `httpx.MockTransport` CEGIS repair loops, `FastMCP` 7-tool contracts, 5-product `19`-tool `CLUSTER_CONTRACTS` & SBOM reproducibility, hygiene & doc quality gates).
+
 ## [0.4.0] - 2026-11-29
 ### Added
 - **LOG-FEAT-007:** Implemented multi-leg linehaul & 320-PUDO network model, `Z3` SMT route verifier (`verify_route_z3`), lexicographic `z3.Optimize()` pathfinder (`synthesize_optimal_route`), disruption `CEGIS` re-planner (`run_route_cegis`), and idempotent partner webhook processor (`apply_partner_webhook_batch`) covering forward COD delivery and reverse returns (`routing.py`).

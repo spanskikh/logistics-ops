@@ -1,6 +1,6 @@
 # Architecture — `logistics-ops`
 
-> **Release Scope:** `v0.1.0` Core Domain Spine + `v0.2.0` Node 1 (Warehouse Inbound & Z3 Slotting) + `v0.3.0` Node 2 (Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate) + `v0.4.0` Node 3 (Multi-Carrier Linehaul, PUDO & Returns Orchestration + FastMCP Portfolio Integration) (`LOG-FEAT-001`..`LOG-FEAT-008`)  
+> **Release Scope:** `v1.0.0` Cluster Baseline (`v0.1.0` Core Domain Spine + `v0.2.0` Node 1 Warehouse Inbound & Z3 Slotting + `v0.3.0` Node 2 Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate + `v0.4.0` Node 3 Multi-Carrier Linehaul, PUDO & Returns Orchestration + `v1.0.0` 6-Repository Cluster Promotion; `LOG-FEAT-001`..`LOG-FEAT-008`, `FEAT-013` / `CR-035`)  
 > **Reference Documents:** [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) · [ENGINEERING_PROFILE.md](ENGINEERING_PROFILE.md)
 
 ---
@@ -15,7 +15,7 @@
 
 ---
 
-## 2. Package Layout (`v0.1.0` – `v0.4.0`)
+## 2. Package Layout (`v0.1.0` – `v1.0.0`)
 
 ```text
 src/logistics_ops/

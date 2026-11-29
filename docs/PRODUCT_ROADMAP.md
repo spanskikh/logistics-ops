@@ -47,7 +47,7 @@ flowchart LR
 
 ---
 
-## 2. Release Strategy (`v0.1.0` to `v0.4.0`)
+## 2. Release Strategy (`v0.1.0` to `v1.0.0`)
 
 Each release delivers an independently verifiable vertical slice governed by `ruff`, `mypy --strict`, `pytest -m "not integration"`, `Hypothesis` property suites, and documentation/hygiene gates (see [ARCHITECTURE.md](ARCHITECTURE.md) and [ENGINEERING_PROFILE.md](ENGINEERING_PROFILE.md)).
 
@@ -90,6 +90,7 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 | **`v0.2.0`** | Node 1: Warehouse Inbound & Slotting | `LOG-FEAT-003`, `LOG-FEAT-004` | Mass/count conservation, `Z3` bin capacity, thermal zone & segregation proofs | `0.0%` false-`SAT` across slotting & ASN fuzz tests |
 | **`v0.3.0`** | Node 2: Cross-Border Customs Taxonomy | `LOG-FEAT-005`, `LOG-FEAT-006` | Catalog existence, `Z3` chapter attribute completeness, restricted/de minimis caps | `100%` detection of seeded tariff & missing-attribute defects |
 | **`v0.4.0`** | Node 3: Multi-Carrier Linehaul, PUDO, Returns & FastMCP | `LOG-FEAT-007`, `LOG-FEAT-008` | `Z3` route graph connectivity, PUDO capabilities, SLA/budget bounds, webhook FSM | Real `FastMCP` `stdio` contract suite + reproducible SBOM |
+| **`v1.0.0`** | 6-Repository Cluster Promotion & `v1.0.0` Baseline Freeze | `LOG-FEAT-001`..`LOG-FEAT-008`, `FEAT-013` (`CR-035`) | 5-hop `FastMCP` Supervisor parity (`19` disjoint tools), `rhino` RAM Z3 contract, `CAPA-018` 7-pillar gate | Active GitHub Actions CI + `release_audit --check-goals` (`0` violations) |
 
 ---
 
