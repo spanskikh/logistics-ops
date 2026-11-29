@@ -23,3 +23,11 @@ sequenceDiagram
         Gate-->>Pipe: Return unsat_core() counterexample
         Pipe-->>Client: Fail closed or trigger CEGIS repair
     end
+```
+
+## 3. Risk and Control Matrix
+| Risk ID | Threat / Failure Mode | Deterministic Control | Verification Oracle |
+| :--- | :--- | :--- | :--- |
+| **RSK-001** | Malformed or hallucinated LLM JSON payload | Strict `Pydantic v2` boundary schema (`extra="forbid"`) | Schema validation & adversarial fuzz tests |
+| **RSK-002** | Domain invariant or business rule violation | `Z3` SMT satisfiability gate with `unsat_core()` feedback | `Hypothesis` property-based solver tests |
+| **RSK-003** | Unbounded CEGIS repair loop or silent state corruption | Bounded `max_iters` fail-closed guard & append-only `DuckDB` audit log | `httpx.MockTransport` convergence & persistence tests |

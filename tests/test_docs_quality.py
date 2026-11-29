@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from enum import StrEnum
@@ -9,8 +10,6 @@ from pathlib import Path
 import httpx
 import pytest
 from pydantic import BaseModel, Field
-
-import os
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
