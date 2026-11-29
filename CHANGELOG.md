@@ -2,6 +2,18 @@
 
 All notable changes to `logistics-ops` are documented in this file.
 
+## [0.4.0] - 2026-11-29
+### Added
+- **FEAT-007:** Implemented multi-leg linehaul & 320-PUDO network model, `Z3` SMT route verifier (`verify_route_z3`), lexicographic `z3.Optimize()` pathfinder (`synthesize_optimal_route`), disruption `CEGIS` re-planner (`run_route_cegis`), and idempotent partner webhook processor (`apply_partner_webhook_batch`) covering forward COD delivery and reverse returns (`routing.py`).
+- **FEAT-008:** Implemented `FastMCP` `stdio` JSON-RPC server (`create_mcp_server`, `main`) exposing 7 verified logistics tools and fail-closed end-to-end 3-node order orchestration (`run_end_to_end_order_pipeline`) with unified `DuckDBAuditStore` audit trails (`mcp_server.py`).
+
+### Fixed
+- Fixed a Z3 assumption-label collision in `verify_route_z3` (`routing.py`) uncovered by property-based tests where reusing `CYCLE_DETECTED:<hub>` across self-loop and multi-leg acyclicity constraints dropped the `z3.Distinct` multi-hop cycle check (`0.0%` false-`SAT` verified).
+
+### Verification Evidence
+- Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues across `20` files).
+- Offline Test & Property Suite: `pytest -v -m "not integration"` (`418` passed in `14.31s`, including `33` new routing/MCP/E2E tests, `@seed`-deterministic `Hypothesis` route-soundness oracles, `httpx.MockTransport` disruption repair loops, and `FastMCP` client tool contracts).
+
 ## [0.3.0] - 2026-11-29
 ### Added
 - **FEAT-005:** Implemented authoritative `HSTaxonomyEntry` registry (`DEFAULT_HS_TAXONOMY`) and deterministic + `CEGIS`-backed HS/TARIC taxonomy mapper (`map_customs_taxonomy`, `run_customs_mapping_cegis`) with attribute extraction and hallucinated tariff rejection (`UNKNOWN_HS_CODE:*`) (`customs.py`).

@@ -417,15 +417,15 @@ def verify_route_z3(
     solver.set(unsat_core=True)
 
     assumptions: list[Any] = []
-    seen_labels: set[str] = set()
+    label_vars: dict[str, Any] = {}
 
     def _track(expr: Any, label: str) -> None:
-        if label in seen_labels:
-            return
-        seen_labels.add(label)
-        lit = z3.Bool(label)
+        lit = label_vars.get(label)
+        if lit is None:
+            lit = z3.Bool(label)
+            label_vars[label] = lit
+            assumptions.append(lit)
         solver.add(z3.Implies(lit, expr))
-        assumptions.append(lit)
 
     # Structural existence checks for legs and PUDO
     pudo = pudo_map.get(proposal.selected_pudo_id)
