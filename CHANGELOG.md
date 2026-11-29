@@ -4,20 +4,21 @@ All notable changes to `logistics-ops` are documented in this file.
 
 ## [0.4.0] - 2026-11-29
 ### Added
-- **FEAT-007:** Implemented multi-leg linehaul & 320-PUDO network model, `Z3` SMT route verifier (`verify_route_z3`), lexicographic `z3.Optimize()` pathfinder (`synthesize_optimal_route`), disruption `CEGIS` re-planner (`run_route_cegis`), and idempotent partner webhook processor (`apply_partner_webhook_batch`) covering forward COD delivery and reverse returns (`routing.py`).
-- **FEAT-008:** Implemented `FastMCP` `stdio` JSON-RPC server (`create_mcp_server`, `main`) exposing 7 verified logistics tools and fail-closed end-to-end 3-node order orchestration (`run_end_to_end_order_pipeline`) with unified `DuckDBAuditStore` audit trails (`mcp_server.py`).
+- **LOG-FEAT-007:** Implemented multi-leg linehaul & 320-PUDO network model, `Z3` SMT route verifier (`verify_route_z3`), lexicographic `z3.Optimize()` pathfinder (`synthesize_optimal_route`), disruption `CEGIS` re-planner (`run_route_cegis`), and idempotent partner webhook processor (`apply_partner_webhook_batch`) covering forward COD delivery and reverse returns (`routing.py`).
+- **LOG-FEAT-008:** Implemented `FastMCP` `stdio` JSON-RPC server (`create_mcp_server`, `main` with `--offline-demo`), PEP 610-sanitized CycloneDX SBOM verifier (`sbom.py`), standalone Docker/Compose packaging, cluster-parity scripts (`run_logged.sh`, `run_integration.sh`, `publish_to_github.sh`), 7-pillar Goal-Traceability (`README.md`, `docs/ENGINEERING_PROFILE.md`), and fail-closed end-to-end 3-node order orchestration (`run_end_to_end_order_pipeline`) with unified `DuckDBAuditStore` audit trails (`mcp_server.py`).
 
 ### Fixed
 - Fixed a Z3 assumption-label collision in `verify_route_z3` (`routing.py`) uncovered by property-based tests where reusing `CYCLE_DETECTED:<hub>` across self-loop and multi-leg acyclicity constraints dropped the `z3.Distinct` multi-hop cycle check (`0.0%` false-`SAT` verified).
+- Anonymized all carrier and domain fixtures (`NORDIC-LH`, `ALPINE-FREIGHT`, `EURO-PARCEL`, `build_default_carrier_network`) and synchronized package version to `0.4.0` across `pyproject.toml` and `logistics_ops.__version__`.
 
 ### Verification Evidence
-- Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues across `20` files).
-- Offline Test & Property Suite: `pytest -v -m "not integration"` (`418` passed in `14.31s`, including `33` new routing/MCP/E2E tests, `@seed`-deterministic `Hypothesis` route-soundness oracles, `httpx.MockTransport` disruption repair loops, and `FastMCP` client tool contracts).
+- Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues), `sandbox_init.release_audit --target-version 0.4.0 --check-goals` (`passed=True`, `violations=0`).
+- Offline Test & Property Suite: `pytest -v -m "not integration"` (unit, `@seed`-deterministic `Hypothesis` soundness oracles, `httpx.MockTransport` CEGIS repair loops, `FastMCP` 7-tool contracts, `rhino` cluster budget & SBOM reproducibility, hygiene & doc quality gates).
 
 ## [0.3.0] - 2026-11-29
 ### Added
-- **FEAT-005:** Implemented authoritative `HSTaxonomyEntry` registry (`DEFAULT_HS_TAXONOMY`) and deterministic + `CEGIS`-backed HS/TARIC taxonomy mapper (`map_customs_taxonomy`, `run_customs_mapping_cegis`) with attribute extraction and hallucinated tariff rejection (`UNKNOWN_HS_CODE:*`) (`customs.py`).
-- **FEAT-006:** Implemented exact `Decimal`/`z3.RealVal` customs compliance verifier (`verify_customs_z3`) enforcing exact 100% textile fiber sums, lithium battery `Wh`/UN code limits, destination embargoes, mandatory export licenses, and *de minimis* caps wired to `OrderLifecycleFSM` (`CUSTOMS_CLEARED` / `HOLD_CUSTOMS`) and `DuckDBAuditStore`.
+- **LOG-FEAT-005:** Implemented authoritative `HSTaxonomyEntry` registry (`DEFAULT_HS_TAXONOMY`) and deterministic + `CEGIS`-backed HS/TARIC taxonomy mapper (`map_customs_taxonomy`, `run_customs_mapping_cegis`) with attribute extraction and hallucinated tariff rejection (`UNKNOWN_HS_CODE:*`) (`customs.py`).
+- **LOG-FEAT-006:** Implemented exact `Decimal`/`z3.RealVal` customs compliance verifier (`verify_customs_z3`) enforcing exact 100% textile fiber sums, lithium battery `Wh`/UN code limits, destination embargoes, mandatory export licenses, and *de minimis* caps wired to `OrderLifecycleFSM` (`CUSTOMS_CLEARED` / `HOLD_CUSTOMS`) and `DuckDBAuditStore`.
 
 ### Verification Evidence
 - Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues across `16` files).
@@ -25,8 +26,8 @@ All notable changes to `logistics-ops` are documented in this file.
 
 ## [0.2.0] - 2026-11-29
 ### Added
-- **FEAT-003:** Implemented deterministic token/Levenshtein and `CEGIS`-backed semantic ASN receiving reconciliation (`reconcile_receiving_asn`) with exact quantity conservation and `SLOTTED` / `HOLD_DISCREPANCY` FSM event synthesis (`warehouse.py`).
-- **FEAT-004:** Implemented `Z3` SMT warehouse slotting verifier (`verify_slotting_z3`), deterministic lexicographic `z3.Optimize()` synthesizer (`synthesize_optimal_slotting`), and bounded `CEGIS` repair loop (`run_slotting_cegis`) enforcing thermal, weight/volume, chemical-food, and fragile-heavy invariants.
+- **LOG-FEAT-003:** Implemented deterministic token/Levenshtein and `CEGIS`-backed semantic ASN receiving reconciliation (`reconcile_receiving_asn`) with exact quantity conservation and `SLOTTED` / `HOLD_DISCREPANCY` FSM event synthesis (`warehouse.py`).
+- **LOG-FEAT-004:** Implemented `Z3` SMT warehouse slotting verifier (`verify_slotting_z3`), deterministic lexicographic `z3.Optimize()` synthesizer (`synthesize_optimal_slotting`), and bounded `CEGIS` repair loop (`run_slotting_cegis`) enforcing thermal, weight/volume, chemical-food, and fragile-heavy invariants.
 
 ### Fixed
 - Enforced strict per-SKU lexicographic tie-breaking (`opt.set("priority", "lex")`) in `synthesize_optimal_slotting` after property-based tests uncovered symmetric bin-swap tie non-determinism across repeated calls.
@@ -37,9 +38,9 @@ All notable changes to `logistics-ops` are documented in this file.
 
 ## [0.1.0] - 2026-11-29
 ### Added
-- **CR-001:** Initialized private repository skeleton, `Pydantic v2` / `Z3` / `DuckDB` / `FastMCP` dependency baseline, and local hygiene/documentation quality gates.
-- **FEAT-001:** Implemented immutable `Pydantic v2` core domain models (`models.py`) and pure deterministic 14-state Order Lifecycle DAG FSM with idempotent `event_id` deduplication (`fsm.py`).
-- **FEAT-002:** Implemented thread-safe append-only `DuckDBAuditStore` (`store.py`) and bounded `CEGISOrchestrator` with fail-closed `ESCALATED_MANUAL` exit (`cegis.py`).
+- **LOG-CR-001:** Initialized private repository skeleton, `Pydantic v2` / `Z3` / `DuckDB` / `FastMCP` dependency baseline, and local hygiene/documentation quality gates.
+- **LOG-FEAT-001:** Implemented immutable `Pydantic v2` core domain models (`models.py`) and pure deterministic 14-state Order Lifecycle DAG FSM with idempotent `event_id` deduplication (`fsm.py`).
+- **LOG-FEAT-002:** Implemented thread-safe append-only `DuckDBAuditStore` (`store.py`) and bounded `CEGISOrchestrator` with fail-closed `ESCALATED_MANUAL` exit (`cegis.py`).
 
 ### Verification Evidence
 - Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues across `12` files).

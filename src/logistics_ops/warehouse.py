@@ -1,4 +1,4 @@
-"""Node 1 (Knuspr): ASN receiving reconciliation and Z3 SMT slotting gate."""
+"""Node 1 (Warehouse Inbound): ASN receiving reconciliation & Z3 slotting gate."""
 
 from __future__ import annotations
 
@@ -954,15 +954,15 @@ def verify_slotting_z3(
     solver.set(unsat_core=True)
 
     assumptions: list[Any] = []
-    seen_labels: set[str] = set()
+    label_vars: dict[str, Any] = {}
 
     def _track(expr: Any, label: str) -> None:
-        if label in seen_labels:
-            return
-        seen_labels.add(label)
-        lit = z3.Bool(label)
+        lit = label_vars.get(label)
+        if lit is None:
+            lit = z3.Bool(label)
+            label_vars[label] = lit
+            assumptions.append(lit)
         solver.add(z3.Implies(lit, expr))
-        assumptions.append(lit)
 
     # Parse concrete candidate assignments and record structural violations
     sku_occurrence_counts: dict[str, int] = defaultdict(int)

@@ -1,4 +1,4 @@
-"""FastMCP stdio server and end-to-end Knuspr -> DHL -> Hermes pipeline."""
+"""FastMCP stdio server and unified 3-node logistics verification pipeline."""
 
 from __future__ import annotations
 
@@ -26,10 +26,13 @@ from logistics_ops.customs import (
 from logistics_ops.fsm import OrderLifecycleFSM, OrderSnapshot
 from logistics_ops.models import (
     AuditRecord,
+    CargoClass,
+    Money,
     OrderEvent,
     OrderState,
     PipelineNode,
     StrictDomainModel,
+    TempZone,
     VerificationVerdict,
     compute_payload_hash,
 )
@@ -43,7 +46,7 @@ from logistics_ops.routing import (
     WebhookBatchResult,
     apply_disruption_overrides,
     apply_partner_webhook_batch,
-    get_default_hermes_network,
+    get_default_carrier_network,
     synthesize_optimal_route,
     synthesize_route_dispatch_event,
     verify_route_z3,
@@ -183,7 +186,7 @@ def run_end_to_end_order_pipeline(
     occurred_at_utc: datetime | None = None,
     clock: Callable[[], datetime] = _utc_now,
 ) -> EndToEndOrderReport:
-    """Orchestrate Node 1 (Knuspr) -> Node 2 (DHL) -> Node 3 (Hermes)."""
+    """Orchestrate Node 1 (Warehouse) -> Node 2 (Customs) -> Node 3 (Routing)."""
     order_id = pipeline_input.order_id
     ts_utc = occurred_at_utc if occurred_at_utc is not None else clock()
     audit_trace_ids: list[str] = []
@@ -206,7 +209,7 @@ def run_end_to_end_order_pipeline(
     )
     snapshot = OrderLifecycleFSM.apply(snapshot, asn_event).snapshot
 
-    # Stage 1a: Node 1 Knuspr ASN Reconciliation
+    # Stage 1a: Node 1 Warehouse Inbound ASN Reconciliation
     recon_report = reconcile_receiving_asn_deterministic(
         order_id=order_id,
         asn_lines=pipeline_input.asn_lines,
@@ -249,7 +252,7 @@ def run_end_to_end_order_pipeline(
             audit_trace_ids=tuple(audit_trace_ids),
         )
 
-    # Stage 1b: Node 1 Knuspr Z3 Warehouse Slotting
+    # Stage 1b: Node 1 Warehouse Inbound Z3 Slotting
     sku_by_id = {sku.sku_id: sku for sku in pipeline_input.sku_catalog}
     order_quantities: dict[str, int] = defaultdict(int)
     for asn_line in pipeline_input.asn_lines:
@@ -324,7 +327,7 @@ def run_end_to_end_order_pipeline(
             audit_trace_ids=tuple(audit_trace_ids),
         )
 
-    # Stage 2: Node 2 DHL Cross-Border Customs Taxonomy & Compliance Gate
+    # Stage 2: Node 2 Cross-Border Customs Taxonomy & Compliance Gate
     taxonomy = (
         pipeline_input.taxonomy
         if pipeline_input.taxonomy is not None
@@ -362,8 +365,8 @@ def run_end_to_end_order_pipeline(
             audit_trace_ids=tuple(audit_trace_ids),
         )
 
-    # Stage 3a: Node 3 Hermes Multi-Leg Linehaul & PUDO Routing
-    default_legs, default_pudos = get_default_hermes_network()
+    # Stage 3a: Node 3 Multi-Carrier Linehaul & PUDO Routing
+    default_legs, default_pudos = get_default_carrier_network()
     legs = (
         pipeline_input.carrier_legs
         if pipeline_input.carrier_legs is not None
@@ -671,7 +674,7 @@ def create_mcp_server(
     ) -> dict[str, Any]:
         """Verify or optimize Z3 multi-leg linehaul and PUDO routing (Node 3)."""
         ts_utc = clock()
-        default_legs, default_pudos = get_default_hermes_network()
+        default_legs, default_pudos = get_default_carrier_network()
         active_legs: Sequence[CarrierLeg] = legs if legs is not None else default_legs
         active_pudos: Sequence[PUDOPoint] = pudos if pudos is not None else default_pudos
 
@@ -789,7 +792,7 @@ def create_mcp_server(
 
     @mcp.tool()
     def run_order_pipeline(pipeline_input: EndToEndOrderInput) -> dict[str, Any]:
-        """Run unified Knuspr -> DHL -> Hermes verification pipeline."""
+        """Run unified 3-node warehouse -> customs -> routing pipeline."""
         report = run_end_to_end_order_pipeline(
             pipeline_input,
             audit_store=store,
@@ -802,11 +805,141 @@ def create_mcp_server(
     return mcp
 
 
+def run_offline_demo(db_path: str = ":memory:") -> dict[str, Any]:
+    """Run deterministic offline 3-node SAT and UNSAT verification demo."""
+    sku_catalog = (
+        SKUSpec(
+            sku_id="SKU-TSHIRT-01",
+            name="Knitted Cotton T-Shirt",
+            temp_zone=TempZone.DRY,
+            cargo_class=CargoClass.GENERAL,
+            unit_weight_kg=0.4,
+            unit_volume_cm3=1200.0,
+            fragile=False,
+        ),
+    )
+    asn_lines = (
+        ASNLine(sku_id="SKU-TSHIRT-01", expected_qty=2, lot_code="LOT-DEMO-1"),
+    )
+    recv_lines = (
+        ReceivingLogLine(
+            line_id="REC-DEMO-01",
+            raw_description="Knitted Cotton T-Shirt",
+            scanned_qty=2,
+            scanned_sku_hint="SKU-TSHIRT-01",
+        ),
+    )
+    dry_bins = (
+        WarehouseBin(
+            bin_id="BIN-DRY-A1",
+            aisle=1,
+            bay=1,
+            temp_zone=TempZone.DRY,
+            max_weight_kg=100.0,
+            max_volume_cm3=500_000.0,
+            allow_fragile=True,
+        ),
+    )
+    valid_product = CustomsProductInput(
+        line_id="CUS-DEMO-01",
+        sku_id="SKU-TSHIRT-01",
+        raw_description="Knitted cotton jersey T-shirt 100% cotton",
+        origin_country="CZ",
+        destination_country="DE",
+        quantity=2,
+        unit_value=Money(amount=Decimal("25.00"), currency="EUR"),
+        net_weight_kg=Decimal("0.40"),
+    )
+    invalid_product = CustomsProductInput(
+        line_id="CUS-BAD-01",
+        sku_id="SKU-TSHIRT-01",
+        raw_description="Knitted cotton jersey T-shirt 60% cotton 20% wool",
+        origin_country="CZ",
+        destination_country="DE",
+        quantity=2,
+        unit_value=Money(amount=Decimal("25.00"), currency="EUR"),
+        net_weight_kg=Decimal("0.40"),
+        attributes={"fiber_composition": "cotton:60,wool:20"},
+    )
+    sat_input = EndToEndOrderInput(
+        order_id="ORD-DEMO-SAT",
+        sku_catalog=sku_catalog,
+        asn_lines=asn_lines,
+        receiving_lines=recv_lines,
+        warehouse_bins=dry_bins,
+        customs_products=(valid_product,),
+        routing_request=ShipmentRoutingRequest(
+            order_id="ORD-DEMO-SAT",
+            origin_hub="HUB-PRG",
+            destination_country="DE",
+            parcel_weight_kg=0.8,
+            requires_cod=True,
+            is_return=False,
+            max_budget_eur=Decimal("25.00"),
+            max_sla_hours=24,
+        ),
+    )
+    unsat_input = EndToEndOrderInput(
+        order_id="ORD-DEMO-UNSAT",
+        sku_catalog=sku_catalog,
+        asn_lines=asn_lines,
+        receiving_lines=recv_lines,
+        warehouse_bins=dry_bins,
+        customs_products=(invalid_product,),
+        routing_request=ShipmentRoutingRequest(
+            order_id="ORD-DEMO-UNSAT",
+            origin_hub="HUB-PRG",
+            destination_country="DE",
+            parcel_weight_kg=0.8,
+            requires_cod=False,
+            is_return=False,
+            max_budget_eur=Decimal("25.00"),
+            max_sla_hours=24,
+        ),
+    )
+
+    with DuckDBAuditStore(db_path) as store:
+        sat_report = run_end_to_end_order_pipeline(sat_input, audit_store=store)
+        unsat_report = run_end_to_end_order_pipeline(unsat_input, audit_store=store)
+        audit_rows = len(store.list_all())
+
+    unsat_core: list[str] = []
+    if unsat_report.customs_report is not None:
+        unsat_core = list(unsat_report.customs_report.verdict.unsat_core)
+
+    return {
+        "mode": "offline_demo",
+        "sat_order": {
+            "order_id": sat_report.order_id,
+            "completed": sat_report.completed,
+            "final_state": sat_report.final_state.value,
+            "selected_pudo": (
+                sat_report.route_verdict.selected_pudo_id
+                if sat_report.route_verdict is not None
+                else None
+            ),
+            "route_cost_eur": (
+                str(sat_report.route_verdict.total_cost_eur)
+                if sat_report.route_verdict is not None
+                else None
+            ),
+        },
+        "unsat_counterexample": {
+            "order_id": unsat_report.order_id,
+            "completed": unsat_report.completed,
+            "halted_stage": unsat_report.halted_stage,
+            "final_state": unsat_report.final_state.value,
+            "unsat_core": unsat_core,
+        },
+        "duckdb_audit_rows": audit_rows,
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> None:
-    """CLI entrypoint launching the FastMCP server over stdio JSON-RPC."""
+    """CLI entrypoint launching the FastMCP server or offline verification demo."""
     parser = argparse.ArgumentParser(
         prog="logistics-ops-mcp",
-        description="Run logistics-ops FastMCP stdio verification server.",
+        description="Run logistics-ops FastMCP stdio server or offline demo.",
     )
     parser.add_argument(
         "--db-path",
@@ -818,7 +951,17 @@ def main(argv: Sequence[str] | None = None) -> None:
         default="logistics-ops",
         help="FastMCP server display name.",
     )
+    parser.add_argument(
+        "--offline-demo",
+        action="store_true",
+        help="Run deterministic offline 3-node SAT/UNSAT demo without Ollama.",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.offline_demo:
+        summary = run_offline_demo(db_path=args.db_path)
+        print(json.dumps(summary, indent=2))
+        return
 
     store = DuckDBAuditStore(args.db_path)
     try:

@@ -1,4 +1,4 @@
-"""Node 3 (Hermes): Multi-leg linehaul, PUDO routing, and returns FSM."""
+"""Node 3 (Multi-Carrier Linehaul & PUDO): Routing and returns FSM."""
 
 from __future__ import annotations
 
@@ -311,38 +311,38 @@ def apply_disruption_overrides(
     return (updated_legs, updated_pudos)
 
 
-def build_default_hermes_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
+def build_default_carrier_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
     """Build deterministic 6-carrier linehaul graph and 320-PUDO EU registry."""
     leg_specs: tuple[tuple[str, str, str, str, str, int, float], ...] = (
-        ("LEG-PRG-LEJ-H1", "HERMES-LH", "HUB-PRG", "HUB-LEJ", "4.20", 6, 31.5),
-        ("LEG-PRG-LEJ-D1", "DHL-FREIGHT", "HUB-PRG", "HUB-LEJ", "5.80", 4, 50.0),
+        ("LEG-PRG-LEJ-H1", "NORDIC-LH", "HUB-PRG", "HUB-LEJ", "4.20", 6, 31.5),
+        ("LEG-PRG-LEJ-D1", "ALPINE-FREIGHT", "HUB-PRG", "HUB-LEJ", "5.80", 4, 50.0),
         ("LEG-PRG-VIE-G1", "GLS-LINE", "HUB-PRG", "HUB-VIE", "5.10", 5, 31.5),
         ("LEG-PRG-VIE-U1", "UPS-EU", "HUB-PRG", "HUB-VIE", "7.40", 3, 50.0),
-        ("LEG-PRG-WAW-P1", "DPD-EURO", "HUB-PRG", "HUB-WAW", "6.20", 8, 31.5),
+        ("LEG-PRG-WAW-P1", "EURO-PARCEL", "HUB-PRG", "HUB-WAW", "6.20", 8, 31.5),
         ("LEG-PRG-WAW-F1", "FEDEX-REG", "HUB-PRG", "HUB-WAW", "9.50", 5, 50.0),
-        ("LEG-LEJ-BER-H1", "HERMES-LH", "HUB-LEJ", "HUB-BER", "3.40", 4, 31.5),
-        ("LEG-LEJ-BER-D1", "DHL-FREIGHT", "HUB-LEJ", "HUB-BER", "4.90", 2, 50.0),
-        ("LEG-LEJ-HAM-H1", "HERMES-LH", "HUB-LEJ", "HUB-HAM", "5.25", 7, 31.5),
-        ("LEG-LEJ-HAM-P1", "DPD-EURO", "HUB-LEJ", "HUB-HAM", "6.90", 5, 35.0),
-        ("LEG-LEJ-FRA-H1", "HERMES-LH", "HUB-LEJ", "HUB-FRA", "4.80", 6, 31.5),
-        ("LEG-LEJ-FRA-D1", "DHL-FREIGHT", "HUB-LEJ", "HUB-FRA", "6.40", 4, 50.0),
+        ("LEG-LEJ-BER-H1", "NORDIC-LH", "HUB-LEJ", "HUB-BER", "3.40", 4, 31.5),
+        ("LEG-LEJ-BER-D1", "ALPINE-FREIGHT", "HUB-LEJ", "HUB-BER", "4.90", 2, 50.0),
+        ("LEG-LEJ-HAM-H1", "NORDIC-LH", "HUB-LEJ", "HUB-HAM", "5.25", 7, 31.5),
+        ("LEG-LEJ-HAM-P1", "EURO-PARCEL", "HUB-LEJ", "HUB-HAM", "6.90", 5, 35.0),
+        ("LEG-LEJ-FRA-H1", "NORDIC-LH", "HUB-LEJ", "HUB-FRA", "4.80", 6, 31.5),
+        ("LEG-LEJ-FRA-D1", "ALPINE-FREIGHT", "HUB-LEJ", "HUB-FRA", "6.40", 4, 50.0),
         ("LEG-LEJ-MUC-G1", "GLS-LINE", "HUB-LEJ", "HUB-MUC", "5.10", 6, 31.5),
         ("LEG-LEJ-MUC-U1", "UPS-EU", "HUB-LEJ", "HUB-MUC", "7.20", 4, 50.0),
-        ("LEG-BER-HAM-H1", "HERMES-LH", "HUB-BER", "HUB-HAM", "2.90", 4, 31.5),
+        ("LEG-BER-HAM-H1", "NORDIC-LH", "HUB-BER", "HUB-HAM", "2.90", 4, 31.5),
         ("LEG-BER-HAM-U1", "UPS-EU", "HUB-BER", "HUB-HAM", "4.50", 2, 50.0),
-        ("LEG-BER-WAW-P1", "DPD-EURO", "HUB-BER", "HUB-WAW", "5.40", 7, 31.5),
+        ("LEG-BER-WAW-P1", "EURO-PARCEL", "HUB-BER", "HUB-WAW", "5.40", 7, 31.5),
         ("LEG-BER-AMS-G1", "GLS-LINE", "HUB-BER", "HUB-AMS", "7.10", 9, 31.5),
-        ("LEG-FRA-AMS-H1", "HERMES-LH", "HUB-FRA", "HUB-AMS", "4.60", 6, 31.5),
-        ("LEG-FRA-AMS-D1", "DHL-FREIGHT", "HUB-FRA", "HUB-AMS", "6.30", 4, 50.0),
-        ("LEG-FRA-PAR-P1", "DPD-EURO", "HUB-FRA", "HUB-PAR", "6.50", 8, 31.5),
+        ("LEG-FRA-AMS-H1", "NORDIC-LH", "HUB-FRA", "HUB-AMS", "4.60", 6, 31.5),
+        ("LEG-FRA-AMS-D1", "ALPINE-FREIGHT", "HUB-FRA", "HUB-AMS", "6.30", 4, 50.0),
+        ("LEG-FRA-PAR-P1", "EURO-PARCEL", "HUB-FRA", "HUB-PAR", "6.50", 8, 31.5),
         ("LEG-FRA-PAR-F1", "FEDEX-REG", "HUB-FRA", "HUB-PAR", "9.20", 5, 50.0),
         ("LEG-FRA-ZRH-G1", "GLS-LINE", "HUB-FRA", "HUB-ZRH", "6.80", 7, 31.5),
         ("LEG-FRA-ZRH-U1", "UPS-EU", "HUB-FRA", "HUB-ZRH", "9.10", 4, 50.0),
-        ("LEG-MUC-VIE-H1", "HERMES-LH", "HUB-MUC", "HUB-VIE", "4.10", 5, 31.5),
-        ("LEG-MUC-ZRH-D1", "DHL-FREIGHT", "HUB-MUC", "HUB-ZRH", "5.70", 5, 50.0),
-        ("LEG-AMS-LON-P1", "DPD-EURO", "HUB-AMS", "HUB-LON", "8.40", 10, 31.5),
+        ("LEG-MUC-VIE-H1", "NORDIC-LH", "HUB-MUC", "HUB-VIE", "4.10", 5, 31.5),
+        ("LEG-MUC-ZRH-D1", "ALPINE-FREIGHT", "HUB-MUC", "HUB-ZRH", "5.70", 5, 50.0),
+        ("LEG-AMS-LON-P1", "EURO-PARCEL", "HUB-AMS", "HUB-LON", "8.40", 10, 31.5),
         ("LEG-AMS-LON-F1", "FEDEX-REG", "HUB-AMS", "HUB-LON", "12.50", 6, 50.0),
-        ("LEG-PAR-LON-H1", "HERMES-LH", "HUB-PAR", "HUB-LON", "7.90", 9, 31.5),
+        ("LEG-PAR-LON-H1", "NORDIC-LH", "HUB-PAR", "HUB-LON", "7.90", 9, 31.5),
         ("LEG-PAR-LON-U1", "UPS-EU", "HUB-PAR", "HUB-LON", "11.20", 5, 50.0),
     )
     legs = tuple(
@@ -395,12 +395,12 @@ def build_default_hermes_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPo
     return (legs, tuple(pudo_list))
 
 
-DEFAULT_HERMES_LEGS, DEFAULT_HERMES_PUDOS = build_default_hermes_network()
+DEFAULT_CARRIER_LEGS, DEFAULT_CARRIER_PUDOS = build_default_carrier_network()
 
 
-def get_default_hermes_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
-    """Return the default immutable Hermes multi-carrier and 320-PUDO network."""
-    return (DEFAULT_HERMES_LEGS, DEFAULT_HERMES_PUDOS)
+def get_default_carrier_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
+    """Return the default immutable multi-carrier and 320-PUDO network."""
+    return (DEFAULT_CARRIER_LEGS, DEFAULT_CARRIER_PUDOS)
 
 
 def verify_route_z3(

@@ -1,4 +1,4 @@
-"""Verification suites for v0.2.0 Node 1 (Knuspr) ASN reconciliation & Z3 slotting."""
+"""Verification suites for v0.2.0 Node 1 (Warehouse Inbound) ASN & Z3 slotting."""
 
 from __future__ import annotations
 
@@ -756,7 +756,7 @@ def test_reconcile_integration_with_order_lifecycle_fsm() -> None:
         order_id="ORD-FSM-OK",
         target_state=OrderState.ASN_RECEIVED,
         occurred_at_utc=BASE_UTC,
-        source="knuspr_asn",
+        source="warehouse_asn",
     )
     snap_asn = OrderLifecycleFSM.apply(snap_created, asn_evt).snapshot
     assert snap_asn.state == OrderState.ASN_RECEIVED

@@ -32,9 +32,9 @@ Modern e-commerce and cross-border logistics fail at the exact seam where **mess
 ```mermaid
 flowchart LR
     Spine["Core Spine: Order FSM + DuckDB Audit Store (v0.1.0)"]
-    N1["Node 1: Warehouse Inbound & Slotting - Knuspr Domain (v0.2.0)"]
-    N2["Node 2: Cross-Border Customs Taxonomy - DHL Domain (v0.3.0)"]
-    N3["Node 3: Linehaul, 300+ PUDO & Returns - Hermes Domain (v0.4.0)"]
+    N1["Node 1: Warehouse Inbound & Slotting (v0.2.0)"]
+    N2["Node 2: Cross-Border Customs Taxonomy (v0.3.0)"]
+    N3["Node 3: Multi-Carrier Linehaul, 320 PUDO & Returns (v0.4.0)"]
     MCP["FastMCP stdio Server & Eval Harness (v0.4.0)"]
 
     N1 -->|"Verified Stock & Bin Assignment"| N2
@@ -53,30 +53,30 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ### `v0.1.0` — Core Domain Spine, Order FSM & DuckDB Event Store (Walking Skeleton)
 - **Objective:** Establish the shared canonical domain contracts, the end-to-end Order Lifecycle FSM, the thread-safe append-only `DuckDB` audit store, and the reusable bounded `CEGIS` orchestration harness with deterministic `httpx.MockTransport` fixtures.
-- **Included Features:** `FEAT-001`, `FEAT-002`.
+- **Included Features:** `LOG-FEAT-001`, `LOG-FEAT-002`.
 - **Exit Criteria:**
   - All core order states (inbound receiving through customs clearance, linehaul, PUDO delivery, COD settlement, and reverse returns) enforce legal transitions deterministically.
   - Every `SAT`, `UNSAT`, `unsat_core()`, and fail-closed `CEGIS` trace persists immutably in `DuckDB`.
   - Offline CI suite passes with `0` `ruff` errors, `0` `mypy --strict` issues, and `0.0%` illegal FSM transition escape rate under `Hypothesis` fuzzing.
 
-### `v0.2.0` — Warehouse Receiving Reconciliation & Z3 Slotting Gate (Knuspr Node)
+### `v0.2.0` — Warehouse Receiving Reconciliation & Z3 Slotting Gate (Node 1)
 - **Objective:** Eliminate dock-to-stock blind spots and unsafe bin placements by combining semantic ASN discrepancy reconciliation with `Z3`-verified physical and cargo-segregation slotting.
-- **Included Features:** `FEAT-003`, `FEAT-004`.
+- **Included Features:** `LOG-FEAT-003`, `LOG-FEAT-004`.
 - **Exit Criteria:**
   - Messy receiving logs (shortages, overages, mis-picks, SKU/quantity typos) reconcile against master ASN and SKU catalogs without silent inventory drift.
   - `Z3` enforces bin weight/volume caps, temperature zones (`dry`, `chilled`, `frozen`), and cargo segregation (chemicals vs. food, heavy vs. fragile) with `0.0%` false-`SAT` rate.
   - `CEGIS` repairs seeded invalid slotting proposals using `unsat_core()` diagnostics within `max_iters`, and fails closed on physically impossible pallets.
 
-### `v0.3.0` — Cross-Border Customs Taxonomy Mapper & Compliance Gate (DHL Node)
+### `v0.3.0` — Cross-Border Customs Taxonomy Mapper & Compliance Gate (Node 2)
 - **Objective:** Prevent cross-border holds and tariff misclassifications by pairing semantic HS/TN VED/TARIC taxonomy selection with formal chapter-specific attribute, restriction, and *de minimis* compliance verification.
-- **Included Features:** `FEAT-005`, `FEAT-006`.
+- **Included Features:** `LOG-FEAT-005`, `LOG-FEAT-006`.
 - **Exit Criteria:**
   - Unstructured merchant product descriptions map to valid, catalog-verified top-K HS/TN VED/TARIC candidates with structured rationale.
   - `Z3` rejects declarations with nonexistent codes, incomplete mandatory chapter attributes (e.g., textile composition not summing to 100%, missing lithium battery Wh rating), restricted goods, or exceeded *de minimis* caps, returning actionable `unsat_core()` reasons.
 
-### `v0.4.0` — Dynamic Multi-Carrier / PUDO Routing, Returns Flow & FastMCP Server Exposure (Hermes Node + Portfolio Integration)
+### `v0.4.0` — Dynamic Multi-Carrier / PUDO Routing, Returns Flow & FastMCP Server Exposure (Node 3 + Portfolio Integration)
 - **Objective:** Complete the order lifecycle with disruption-aware multi-leg linehaul and 300+ PUDO routing (including COD and reverse logistics returns), asynchronous webhook FSM enforcement, and full `FastMCP` `stdio` exposure aligned with `spanskikh` portfolio verification standards.
-- **Included Features:** `FEAT-007`, `FEAT-008`.
+- **Included Features:** `LOG-FEAT-007`, `LOG-FEAT-008`.
 - **Exit Criteria:**
   - AI route re-planning responds to unstructured carrier/regional disruption alerts while `Z3` guarantees leg graph connectivity, PUDO capability matching (COD, returns, max weight/dimensions), budget caps, and SLA deadlines.
   - Out-of-order and duplicate partner webhooks cannot corrupt order or COD/return state.
@@ -86,16 +86,16 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 | Release | Theme & Domain Node | Features | Primary Symbolic Oracles | Key Exit Gate |
 | :--- | :--- | :--- | :--- | :--- |
-| **`v0.1.0`** | Core Domain Spine & Walking Skeleton | `FEAT-001`, `FEAT-002` | `Pydantic v2`, Order FSM, `DuckDB` append-only invariants, bounded `CEGIS` | Deterministic offline harness & `0` illegal FSM transitions |
-| **`v0.2.0`** | Node 1: Warehouse Inbound & Slotting (Knuspr) | `FEAT-003`, `FEAT-004` | Mass/count conservation, `Z3` bin capacity, thermal zone & segregation proofs | `0.0%` false-`SAT` across slotting & ASN fuzz tests |
-| **`v0.3.0`** | Node 2: Cross-Border Customs Taxonomy (DHL) | `FEAT-005`, `FEAT-006` | Catalog existence, `Z3` chapter attribute completeness, restricted/de minimis caps | `100%` detection of seeded tariff & missing-attribute defects |
-| **`v0.4.0`** | Node 3: Linehaul, PUDO, Returns & FastMCP (Hermes) | `FEAT-007`, `FEAT-008` | `Z3` route graph connectivity, PUDO capabilities, SLA/budget bounds, webhook FSM | Real `FastMCP` `stdio` contract suite + reproducible SBOM |
+| **`v0.1.0`** | Core Domain Spine & Walking Skeleton | `LOG-FEAT-001`, `LOG-FEAT-002` | `Pydantic v2`, Order FSM, `DuckDB` append-only invariants, bounded `CEGIS` | Deterministic offline harness & `0` illegal FSM transitions |
+| **`v0.2.0`** | Node 1: Warehouse Inbound & Slotting | `LOG-FEAT-003`, `LOG-FEAT-004` | Mass/count conservation, `Z3` bin capacity, thermal zone & segregation proofs | `0.0%` false-`SAT` across slotting & ASN fuzz tests |
+| **`v0.3.0`** | Node 2: Cross-Border Customs Taxonomy | `LOG-FEAT-005`, `LOG-FEAT-006` | Catalog existence, `Z3` chapter attribute completeness, restricted/de minimis caps | `100%` detection of seeded tariff & missing-attribute defects |
+| **`v0.4.0`** | Node 3: Multi-Carrier Linehaul, PUDO, Returns & FastMCP | `LOG-FEAT-007`, `LOG-FEAT-008` | `Z3` route graph connectivity, PUDO capabilities, SLA/budget bounds, webhook FSM | Real `FastMCP` `stdio` contract suite + reproducible SBOM |
 
 ---
 
-## 3. Prioritized Feature Backlog (`FEAT-001` to `FEAT-008`)
+## 3. Prioritized Feature Backlog (`LOG-FEAT-001` to `LOG-FEAT-008`)
 
-### `FEAT-001` — Canonical Order Domain Contracts & Strict Order Lifecycle FSM
+### `LOG-FEAT-001` — Canonical Order Domain Contracts & Strict Order Lifecycle FSM
 - **Priority:** `P0` (Critical Foundation)
 - **Target Release & Domain Node:** `v0.1.0` — Core Domain Spine (Cross-Cutting)
 - **Business Story:** As a Supply Chain Systems Architect, I want a single strict domain model and deterministic Order Lifecycle FSM spanning warehouse receipt, customs clearance, linehaul transit, PUDO delivery/COD collection, and reverse returns, so that out-of-order events or malformed payloads from upstream partners never corrupt order state.
@@ -109,7 +109,7 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ---
 
-### `FEAT-002` — Append-Only DuckDB Audit Store & Bounded CEGIS Orchestration Harness
+### `LOG-FEAT-002` — Append-Only DuckDB Audit Store & Bounded CEGIS Orchestration Harness
 - **Priority:** `P0` (Critical Foundation)
 - **Target Release & Domain Node:** `v0.1.0` — Core Domain Spine (Cross-Cutting)
 - **Business Story:** As a Quality & Compliance Lead, I want every AI proposal, formal verification verdict, counterexample, and repair iteration stored in an immutable local `DuckDB` ledger with a strict iteration cap, so that operations teams can audit every automated decision and the system never enters an infinite retry loop.
@@ -123,23 +123,23 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ---
 
-### `FEAT-003` — Semantic Inbound ASN vs. Receiving Log Discrepancy Reconciliation
+### `LOG-FEAT-003` — Semantic Inbound ASN vs. Receiving Log Discrepancy Reconciliation
 - **Priority:** `P0` (Core Node 1 Capability)
-- **Target Release & Domain Node:** `v0.2.0` — Node 1: Warehouse Inbound & Slotting (Knuspr Domain)
+- **Target Release & Domain Node:** `v0.2.0` — Node 1: Warehouse Inbound & Slotting
 - **Business Story:** As an Inbound Warehouse Operations Manager, I want free-text pallet receiving notes containing manual typos, SKU swaps, shortages, and overages automatically reconciled against the Advance Shipping Notice (ASN) and master SKU catalog, so that dock-to-stock exceptions are triaged rapidly without corrupting book inventory.
 - **AI vs. Symbolic Responsibility Split:**
   - *AI Role:* Parses unstructured receiving clerk notes and OCR/scan fragments, resolves fuzzy product descriptions/typos to candidate master `sku_id` values, and classifies each line delta (`EXACT_MATCH`, `SHORTAGE`, `OVERAGE`, `MIS_PICK`, `DAMAGED`).
   - *Symbolic Gate (`Pydantic v2` + `Z3`):* Verifies every referenced `sku_id` exists in the authoritative master SKU catalog; enforces quantity conservation (`received_good + damaged + shortage - overage == asn_expected` for matched lines); enforces non-negative counts and declared pallet gross-weight tolerance bounds; blocks automatic stock release (`HOLD_DISCREPANCY`) whenever unresolved variance or mis-pick exceeds policy thresholds.
 - **Measurable Acceptance Criteria:**
-  1. Offline evaluation fixture set (>= 15 realistic Knuspr-style receiving logs covering typos, shortages, overages, mis-picks, and multi-SKU mixed pallets) achieves `100%` deterministic gate classification accuracy under `MockTransport` fixtures.
+  1. Offline evaluation fixture set (>= 15 realistic warehouse receiving logs covering typos, shortages, overages, mis-picks, and multi-SKU mixed pallets) achieves `100%` deterministic gate classification accuracy under `MockTransport` fixtures.
   2. `Z3` rejects any AI reconciliation proposal with an invented `sku_id`, broken quantity conservation equation, or impossible weight delta, emitting a non-empty `unsat_core()` identifying the violated SKU line and invariant.
   3. `Hypothesis` property tests across randomized ASN/receipt quantity vectors verify `0.0%` false-`SAT` escape rate for arithmetic reconciliation invariants.
 
 ---
 
-### `FEAT-004` — Co-Occurrence Warehouse Bin Slotting with Z3 Physical & Segregation Gate
+### `LOG-FEAT-004` — Co-Occurrence Warehouse Bin Slotting with Z3 Physical & Segregation Gate
 - **Priority:** `P0` (Core Node 1 Capability)
-- **Target Release & Domain Node:** `v0.2.0` — Node 1: Warehouse Inbound & Slotting (Knuspr Domain)
+- **Target Release & Domain Node:** `v0.2.0` — Node 1: Warehouse Inbound & Slotting
 - **Business Story:** As a Fulfillment Center Manager, I want newly received SKUs assigned to warehouse bins that minimize picker travel distance using order co-occurrence patterns while strictly respecting bin weight/volume limits, cold-chain zones, and chemical-vs-food safety rules, so that picking productivity rises without safety incidents or spoiled inventory.
 - **AI vs. Symbolic Responsibility Split:**
   - *AI Role:* Proposes bin assignments maximizing co-occurrence affinity (frequently co-ordered SKUs placed in adjacent pick zones) and velocity placement (fast movers near dispatch lanes) from historical basket summaries and warehouse layout metadata.
@@ -155,9 +155,9 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ---
 
-### `FEAT-005` — Neuro-Symbolic Cross-Border HS / TN VED / TARIC Taxonomy Mapper
+### `LOG-FEAT-005` — Neuro-Symbolic Cross-Border HS / TN VED / TARIC Taxonomy Mapper
 - **Priority:** `P0` (Core Node 2 Capability)
-- **Target Release & Domain Node:** `v0.3.0` — Node 2: Cross-Border Customs Taxonomy Mapping (DHL Domain)
+- **Target Release & Domain Node:** `v0.3.0` — Node 2: Cross-Border Customs Taxonomy Mapping
 - **Business Story:** As a Cross-Border Customs Brokerage Lead, I want unstructured merchant product titles and descriptions mapped into valid HS (6-digit), TN VED, or EU TARIC (10-digit) tariff codes with ranked alternatives and audit rationale, so that customs declarations avoid invalid code rejections and reduce manual brokerage touch time.
 - **AI vs. Symbolic Responsibility Split:**
   - *AI Role:* Interprets noisy multilingual/free-text merchant attributes (material, function, form factor, packaging) to propose top-K (`K=3`) ranked nomenclature candidates with confidence scores and plain-English General Rules of Interpretation (GRI) rationale.
@@ -169,9 +169,9 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ---
 
-### `FEAT-006` — Chapter-Aware Customs Attribute Completeness & Restricted Goods Compliance Gate
+### `LOG-FEAT-006` — Chapter-Aware Customs Attribute Completeness & Restricted Goods Compliance Gate
 - **Priority:** `P0` (Core Node 2 Capability)
-- **Target Release & Domain Node:** `v0.3.0` — Node 2: Cross-Border Customs Taxonomy Mapping (DHL Domain)
+- **Target Release & Domain Node:** `v0.3.0` — Node 2: Cross-Border Customs Taxonomy Mapping
 - **Business Story:** As a Trade Compliance Manager, I want every classified cross-border shipment verified against HS-chapter mandatory attribute rules, dangerous/restricted goods bans, and destination *de minimis* value caps before label generation, so that parcels are never held at customs borders or hit with regulatory penalties.
 - **AI vs. Symbolic Responsibility Split:**
   - *AI Role:* Extracts structured technical declaration attributes from merchant copy and spec sheets (e.g., textile fiber percentages, lithium battery Watt-hours [Wh] and cell count, net weight, declared customs value, country of origin) and proposes remedial attribute clarifications when `UNSAT` feedback reports missing fields.
@@ -187,9 +187,9 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ---
 
-### `FEAT-007` — Dynamic Multi-Leg Carrier, 300+ PUDO Selection & Reverse Logistics Routing
+### `LOG-FEAT-007` — Dynamic Multi-Leg Carrier, 300+ PUDO Selection & Reverse Logistics Routing
 - **Priority:** `P0` (Core Node 3 Capability)
-- **Target Release & Domain Node:** `v0.4.0` — Node 3: Linehaul, PUDO & Returns Orchestration (Hermes Domain)
+- **Target Release & Domain Node:** `v0.4.0` — Node 3: Multi-Carrier Linehaul, PUDO & Returns Orchestration
 - **Business Story:** As a Last-Mile & Network Operations Director, I want parcels dynamically routed across warehouses, linehaul carriers, and a network of 300+ PUDO points (supporting COD collection and reverse returns) with automatic re-routing during regional carrier disruptions, so that delivery SLAs, budget ceilings, and return flows remain reliable under real-world volatility.
 - **AI vs. Symbolic Responsibility Split:**
   - *AI Role:* Interprets unstructured disruption alerts (e.g., regional hub strike, severe weather embargo, carrier tariff surcharge notice, PUDO temporary closure) and proposes re-planned multi-leg forward or return routes (carrier legs + target PUDO point) optimizing cost and transit speed.
@@ -206,7 +206,7 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 ---
 
-### `FEAT-008` — FastMCP Tool Surface, End-to-End Evaluation Harness & Portfolio Traceability
+### `LOG-FEAT-008` — FastMCP Tool Surface, End-to-End Evaluation Harness & Portfolio Traceability
 - **Priority:** `P1` (Portfolio Integration & Operationalization)
 - **Target Release & Domain Node:** `v0.4.0` — Platform & Portfolio Integration
 - **Business Story:** As an AI Platform Engineer and Hiring Reviewer, I want every verified logistics workflow exposed through a deterministic `FastMCP` `stdio` server and backed by an automated offline/online evaluation suite and reproducible SBOM, so that external AI agents can invoke verified logistics tools safely and engineering quality is empirically provable.
@@ -215,7 +215,7 @@ Each release delivers an independently verifiable vertical slice governed by `ru
   - *Symbolic Gate (`FastMCP` Contract + `PyTest` Eval Harness + Supply-Chain Hygiene):* Exposes typed JSON-RPC `stdio` tools (`reconcile_inbound`, `verify_slotting`, `classify_customs`, `plan_delivery_route`, `apply_order_webhook`, `query_audit_trail`) with strict `Pydantic v2` request/response models; runs deterministic offline evals (`tests/evals/`) asserting `0.0%` false-`SAT` across all 3 nodes; verifies two-run deterministic `CycloneDX` SBOM output and release hygiene checks.
 - **Measurable Acceptance Criteria:**
   1. Real `FastMCP` `stdio` subprocess contract tests discover and invoke all 6 tools end-to-end, validating deterministic `SAT` and `UNSAT` JSON payloads plus `DuckDB` audit persistence.
-  2. End-to-end lifecycle evaluation test executes a single order from Knuspr inbound ASN receipt -> Z3 slotting -> DHL customs classification & compliance -> Hermes multi-leg PUDO delivery -> COD/return flow, asserting full traceability across `DuckDB` audit rows.
+  2. End-to-end lifecycle evaluation test executes a single order from Node 1 inbound ASN receipt -> Z3 slotting -> Node 2 cross-border customs classification & compliance -> Node 3 multi-carrier linehaul & PUDO delivery -> COD/return flow, asserting full traceability across `DuckDB` audit rows.
   3. Full verification suite passes cleanly: `ruff check src tests` (`0` errors), `mypy src tests --strict` (`0` issues), `pytest -v -m "not integration"` (`100%` pass), `tests/test_release_hygiene.py`, `tests/test_docs_quality.py`, and two-run byte-identical `CycloneDX` SBOM verification.
 
 ---
@@ -224,7 +224,7 @@ Each release delivers an independently verifiable vertical slice governed by `ru
 
 To preserve a **local-first, zero-cost, deterministic QA engineering boundary**, the following capabilities are explicitly excluded from `spanskikh/logistics-ops`:
 
-1. **Paid External SaaS, WMS, ERP, or Carrier APIs:** No live integration with commercial WMS/ERP platforms (e.g., SAP EWM, Manhattan, Oracle) or paid carrier/customs APIs (e.g., commercial DHL, Hermes, Avalara, or Zonos endpoints). All partner catalogs, tariffs, PUDO registries, and webhook streams are modeled via versioned local synthetic fixtures.
+1. **Paid External SaaS, WMS, ERP, or Carrier APIs:** No live integration with commercial WMS/ERP platforms (e.g., SAP EWM, Manhattan, Oracle) or paid carrier/customs APIs (e.g., commercial brokerage or parcel-carrier endpoints). All partner catalogs, tariffs, PUDO registries, and webhook streams are modeled via versioned local synthetic fixtures.
 2. **Cloud-Hosted LLM APIs & External Managed Databases:** No OpenAI, Anthropic, Google Cloud, AWS Bedrock, or hosted vector/SQL databases. All inference runs strictly against local `Ollama` (`127.0.0.1:11434`) or deterministic offline `httpx.MockTransport` fixtures, and all analytical state persists in embedded `DuckDB`.
 3. **Real Customs Filing, Legal Classification Liability, or Financial Settlement:** The customs compliance engine and COD ledger are deterministic reference models for neuro-symbolic verification—not legally binding customs brokerage software or live payment processing.
 4. **Production PII / Real Customer Data:** Zero real merchant, recipient, address, or payment records are permitted anywhere in the repository, fixtures, or audit logs (enforced by automated hygiene tests).

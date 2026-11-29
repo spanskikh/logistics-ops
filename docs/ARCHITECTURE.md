@@ -1,15 +1,17 @@
 # Architecture — `logistics-ops`
 
-> **Release Scope:** `v0.1.0` Core Domain Spine + `v0.2.0` Node 1 (Warehouse Inbound & Z3 Slotting) + `v0.3.0` Node 2 (Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate) + `v0.4.0` Node 3 (Hermes Linehaul, PUDO & Returns Orchestration + FastMCP Portfolio Integration) (`FEAT-001`..`FEAT-008`)  
+> **Release Scope:** `v0.1.0` Core Domain Spine + `v0.2.0` Node 1 (Warehouse Inbound & Z3 Slotting) + `v0.3.0` Node 2 (Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate) + `v0.4.0` Node 3 (Multi-Carrier Linehaul, PUDO & Returns Orchestration + FastMCP Portfolio Integration) (`LOG-FEAT-001`..`LOG-FEAT-008`)  
 > **Reference Documents:** [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) · [ENGINEERING_PROFILE.md](ENGINEERING_PROFILE.md)
 
 ---
 
 ## 1. System Boundaries
 
-- **Semantic Layer (`httpx` / Local `Ollama` / `MockTransport`):** Translates unstructured domain inputs into candidate JSON proposals. Treated strictly as an untrusted hypothesis generator.
-- **Symbolic Layer (`Pydantic v2` + Order Lifecycle FSM + `Z3`):** Enforces immutable boundary schemas (`frozen=True`, `extra="forbid"`), finite numeric invariants, ISO country/currency codes, deterministic state transitions, and SMT satisfiability proofs with minimal `unsat_core()` counterexamples.
-- **Persistence & Protocol Layer (`DuckDB` + `FastMCP`):** Serializes append-only audit verdicts in embedded `DuckDB` behind `threading.Lock` (with `asyncio.to_thread` async wrappers) and exposes verified operations over `FastMCP` `stdio` JSON-RPC (`create_mcp_server(...)`, `main()`).
+`logistics-ops` exposes two intentionally separated runtime surfaces so deterministic protocol verification and optional local LLM synthesis never blur:
+
+- **Deterministic MCP Server Surface (`mcp_server.py` — 7 `FastMCP` `stdio` tools):** Acts strictly as a deterministic symbolic `Z3` verifier/optimizer, 14-state Order Lifecycle FSM, and append-only `DuckDBAuditStore` ledger for external MCP agents (`create_mcp_server(...)`, `main()`). All 7 MCP tools and `run_end_to_end_order_pipeline(...)` validate caller-supplied proposals deterministically and make **zero** outbound HTTP or LLM calls.
+- **Python-Library Neuro-Symbolic CEGIS Layer (`cegis.py` — `CEGISOrchestrator` + `OllamaProposalClient`):** Provides the optional bounded repair loop (`reconcile_receiving_asn`, `run_slotting_cegis`, `run_customs_mapping_cegis`, `evaluate_customs_clearance_async`, `run_route_cegis`) against local `Ollama` (`CEGISConfig.ollama_base_url` reads `OLLAMA_URL`, defaulting to `http://127.0.0.1:11434`) or offline `httpx.MockTransport`. LLM outputs are treated strictly as untrusted hypotheses gated by `Pydantic v2` and `Z3` SMT proofs (`unsat_core()`).
+- **Symbolic & Persistence Core (`Pydantic v2` + FSM + `Z3` + `DuckDB`):** Enforces immutable boundary schemas (`frozen=True`, `extra="forbid"`), finite numeric invariants, ISO country/currency codes, deterministic state transitions, SMT satisfiability proofs with `label_vars`-conjoined `unsat_core()` tracking (preventing duplicate-label constraint drops), and thread-locked `DuckDB` audit writes (`threading.Lock` + `asyncio.to_thread`).
 
 ---
 
@@ -22,26 +24,27 @@ src/logistics_ops/
 ├── fsm.py         # Pure deterministic Order Lifecycle FSM & idempotent event replay
 ├── store.py       # Thread-safe append-only DuckDB audit store (sync + asyncio.to_thread)
 ├── cegis.py       # Bounded CEGIS orchestrator & httpx/Ollama proposal client protocol
-├── warehouse.py   # Node 1 (Knuspr): ASN receiving reconciliation & Z3 SMT slotting gate
-├── customs.py     # Node 2 (DHL): Cross-border HS/TARIC mapper & Z3 SMT compliance gate
-├── routing.py     # Node 3 (Hermes): Multi-leg linehaul, 320-PUDO Z3 routing & webhook FSM
-└── mcp_server.py  # FastMCP stdio JSON-RPC server & unified Knuspr -> DHL -> Hermes pipeline
+├── warehouse.py   # Node 1 (Warehouse Inbound): ASN reconciliation & Z3 SMT slotting gate
+├── customs.py     # Node 2 (Cross-Border Customs): HS/TARIC mapper & Z3 compliance gate
+├── routing.py     # Node 3 (Multi-Carrier & PUDO): Linehaul, 320-PUDO Z3 routing & webhook FSM
+├── sbom.py        # PEP 610-sanitized CycloneDX SBOM verifier & CLI
+└── mcp_server.py  # FastMCP stdio JSON-RPC server & unified 3-node logistics pipeline
 ```
 
 | Module | Feature | Responsibility | Concurrency & Purity Contract |
 | :--- | :--- | :--- | :--- |
-| `models.py` | `FEAT-001` | Canonical order, parcel, money, event, and audit contracts | Pure immutable value objects (`frozen=True`, `extra="forbid"`) |
-| `fsm.py` | `FEAT-001` | Directed acyclic Order Lifecycle FSM & duplicate `event_id` guard | Pure side-effect-free transition functions returning new snapshots |
-| `store.py` | `FEAT-002` | Append-only `DuckDB` ledger with monotonic `(trace_id, iteration)` key | `threading.Lock` critical sections + `asyncio.to_thread` wrappers |
-| `cegis.py` | `FEAT-002` | Bounded `max_iters` repair loop with fail-closed `ESCALATED_MANUAL` exit | Async `httpx` client abstraction; never mutates state on `UNSAT` |
-| `warehouse.py` | `FEAT-003`, `FEAT-004` | Deterministic + CEGIS ASN reconciliation, `Z3` slotting gate & optimizer | Pure deterministic matching/SMT verification; async CEGIS wrappers |
-| `customs.py` | `FEAT-005`, `FEAT-006` | Deterministic + CEGIS HS/TARIC mapper, `Z3` customs compliance gate & FSM/audit wiring | Pure exact `Decimal`/`z3.RealVal` verification; async CEGIS fallback |
-| `routing.py` | `FEAT-007` | Multi-leg carrier & 320-PUDO `Z3` routing gate/optimizer, disruption CEGIS & webhook FSM | Pure exact `Decimal`/`z3.RealVal` graph SMT proofs; idempotent webhook batching |
-| `mcp_server.py` | `FEAT-008` | `FastMCP` `stdio` JSON-RPC tool server & end-to-end 3-node order orchestrator | Thread-safe snapshot registry + unified `DuckDBAuditStore` trace logging |
+| `models.py` | `LOG-FEAT-001` | Canonical order, parcel, money, event, and audit contracts | Pure immutable value objects (`frozen=True`, `extra="forbid"`) |
+| `fsm.py` | `LOG-FEAT-001` | Directed acyclic Order Lifecycle FSM & duplicate `event_id` guard | Pure side-effect-free transition functions returning new snapshots |
+| `store.py` | `LOG-FEAT-002` | Append-only `DuckDB` ledger with monotonic `(trace_id, iteration)` key | `threading.Lock` critical sections + `asyncio.to_thread` wrappers |
+| `cegis.py` | `LOG-FEAT-002` | Python-library bounded `max_iters` CEGIS loop & `OllamaProposalClient` (`OLLAMA_URL`) | Async `httpx` client abstraction; fails closed (`ESCALATED_MANUAL`) on `UNSAT` |
+| `warehouse.py` | `LOG-FEAT-003`, `LOG-FEAT-004` | Deterministic + optional Python-library CEGIS ASN reconciliation, `Z3` slotting gate (`label_vars`) & optimizer | Pure deterministic matching/SMT verification; async CEGIS wrappers |
+| `customs.py` | `LOG-FEAT-005`, `LOG-FEAT-006` | Deterministic + optional Python-library CEGIS HS/TARIC mapper, `Z3` compliance gate (`label_vars`) & FSM/audit wiring | Pure exact `Decimal`/`z3.RealVal` verification; async CEGIS fallback |
+| `routing.py` | `LOG-FEAT-007` | Multi-leg carrier & 320-PUDO `Z3` routing gate (`label_vars`)/optimizer, Python-library disruption CEGIS & webhook FSM | Pure exact `Decimal`/`z3.RealVal` graph SMT proofs; idempotent webhook batching |
+| `mcp_server.py` | `LOG-FEAT-008` | Deterministic 7-tool `FastMCP` `stdio` verifier/optimizer server for external MCP agents & `--offline-demo` | Synchronous deterministic symbolic execution (zero LLM HTTP calls); `DuckDBAuditStore` trace logging |
 
 ---
 
-## 3. Order Lifecycle FSM (`FEAT-001`)
+## 3. Order Lifecycle FSM (`LOG-FEAT-001`)
 
 The Order Lifecycle FSM is a strict Directed Acyclic Graph (DAG) covering forward fulfillment, exception holds, asynchronous COD settlement, cancellation prior to dispatch, and reverse return flows. Duplicate `event_id` replays for the same `order_id` return an idempotent no-op (`applied=False`, `deduplicated=True`), while illegal transitions, terminal-state mutations, and cross-order events raise structured `FSMTransitionError` exceptions.
 
@@ -112,16 +115,16 @@ stateDiagram-v2
 
 ---
 
-## 4. Bounded CEGIS & Audit Verification Flow (`FEAT-002`)
+## 4. Bounded CEGIS & Audit Verification Flow (`LOG-FEAT-002`)
 
-Every iteration executes under a hard `max_iters` bound (default `3`), logs an immutable record (`trace_id`, `order_id`, `node`, `iteration`, `verdict`, `unsat_core_json`, `payload_hash`, `created_at_utc`) into `DuckDB`, and fails closed (`converged=False`, `status="ESCALATED_MANUAL"`, `proposal=None`) if constraints remain unsatisfied.
+This flow governs the **Python-library CEGIS orchestration layer** (`CEGISOrchestrator` + `OllamaProposalClient` in `cegis.py`, configured via `OLLAMA_URL` with fallback `http://127.0.0.1:11434`). It is invoked explicitly by Python callers (`reconcile_receiving_asn`, `run_slotting_cegis`, `run_customs_mapping_cegis`, `run_route_cegis`) and is intentionally decoupled from the deterministic 7-tool `mcp_server.py` surface. Every iteration executes under a hard `max_iters` bound (default `3`), logs an immutable record (`trace_id`, `order_id`, `node`, `iteration`, `verdict`, `unsat_core_json`, `payload_hash`, `created_at_utc`) into `DuckDB`, and fails closed (`converged=False`, `status="ESCALATED_MANUAL"`, `proposal=None`) if constraints remain unsatisfied.
 
 ```mermaid
 sequenceDiagram
-    participant Caller as Caller / Future MCP Tool
+    participant Caller as Python Caller
     participant CEGIS as CEGISOrchestrator
-    participant LLM as ProposalClient (Ollama / MockTransport)
-    participant Gate as Pydantic v2 + Symbolic Verifier
+    participant LLM as OllamaProposalClient (OLLAMA_URL / MockTransport)
+    participant Gate as Pydantic v2 + Z3 Symbolic Verifier
     participant DB as DuckDBAuditStore (Lock + to_thread)
 
     Caller->>CEGIS: run(order_id, node, base_prompt)
@@ -144,15 +147,15 @@ sequenceDiagram
 
 ---
 
-## 5. Node 1: Warehouse Inbound & Z3 Slotting Gate (`v0.2.0` — `FEAT-003` & `FEAT-004`)
+## 5. Node 1: Warehouse Inbound & Z3 Slotting Gate (`v0.2.0` — `LOG-FEAT-003` & `LOG-FEAT-004`)
 
-`warehouse.py` implements the Knuspr warehouse inbound boundary as two strictly verified stages feeding the Order Lifecycle FSM and `DuckDBAuditStore`:
+`warehouse.py` implements the Node 1 (Warehouse Inbound) boundary as two strictly verified stages feeding the Order Lifecycle FSM and `DuckDBAuditStore`:
 
-1. **Semantic + Deterministic Receiving Reconciliation (`FEAT-003`):**
+1. **Semantic + Deterministic Receiving Reconciliation (`LOG-FEAT-003`):**
    - `reconcile_receiving_asn(...)` matches messy `ReceivingLogLine` descriptions and optional `scanned_sku_hint` values against the authoritative `SKUSpec` catalog using exact SKU-ID lookup followed by normalized token + Levenshtein-ratio scoring with an explicit ambiguity margin (`DEFAULT_MATCH_THRESHOLD=0.72`, `DEFAULT_AMBIGUITY_MARGIN=0.08`).
    - Ambiguous free-text lines optionally delegate to `CEGISOrchestrator` (`SemanticSKUMatchProposal`) where the symbolic gate blocks hallucinated `sku_id` values (`UNKNOWN_SKU_ID:*`), enforces line-ID alignment and minimum confidence, and permits honest fail-closed abstention (`matched_sku_id=None` -> `UNRECOGNIZED`).
    - Matched quantities are aggregated per SKU against `ASNLine` expectations with exact arithmetic conservation (`variance_qty == received_qty - expected_qty`), classifying each line as `MATCHED`, `SHORTAGE`, `OVERAGE`, or `UNRECOGNIZED`. Any discrepancy synthesizes a deterministic `OrderState.HOLD_DISCREPANCY` event; full match synthesizes an `OrderState.SLOTTED` candidate event.
-2. **Z3 SMT Warehouse Slotting Gate & Optimizer (`FEAT-004`):**
+2. **Z3 SMT Warehouse Slotting Gate & Optimizer (`LOG-FEAT-004`):**
    - `verify_slotting_z3(...)` encodes the candidate `SlottingProposal` as concrete assignments into `z3.Solver()` (`unsat_core=True`) and evaluates all five physical/regulatory invariants as tracked assumptions using exact rational `z3.RealVal` arithmetic (preventing binary float drift). Iterative assumption removal extracts the complete, deterministic sorted `unsat_core()` across all violated rules.
    - `synthesize_optimal_slotting(...)` solves the full assignment search problem via `z3.Optimize()`, minimizing dock-to-bin aisle/bay travel distance and keeping co-occurring SKUs (`co_occurrence_group`) in the same aisle and adjacent bays (`|bay_i - bay_j| <= 1`), with deterministic lexicographic tie-breaking and immediate `verify_slotting_z3(...)` cross-verification.
    - `run_slotting_cegis(...)` wires `verify_slotting_z3(...)` into `CEGISOrchestrator` so `UNSAT` LLM slotting proposals self-repair from Z3 `unsat_core()` labels within `max_iters`, failing closed (`ESCALATED_MANUAL`) on impossible warehouse states.
@@ -174,7 +177,7 @@ flowchart LR
     SlotGate -.->|"AuditRecord"| Audit[("DuckDBAuditStore")]
 ```
 
-### 5.2 Z3 Constraint Encoding Table (`FEAT-004`)
+### 5.2 Z3 Constraint Encoding Table (`LOG-FEAT-004`)
 
 Let $x_{i,b} \in \mathbb{B}$ denote assigning SKU $i \in S$ (with quantity $q_i \ge 1$) to bin $b \in B$, and let $w_i, v_i \in \mathbb{Q}_{>0}$ be exact `z3.RealVal` unit weight (kg) and volume ($\text{cm}^3$) derived from `Decimal(str(...))`. Let $\text{is\_fragile}(i) \iff i.\text{fragile} \lor (i.\text{cargo\_class} = \text{fragile})$, $\text{is\_heavy}(i) \iff (i.\text{unit\_weight\_kg} > 10.0) \lor (i.\text{cargo\_class} = \text{heavy})$, and $\text{is\_chem}(i) \iff i.\text{cargo\_class} \in \{\text{chemical}, \text{hazmat}\}$.
 
@@ -192,15 +195,15 @@ Let $x_{i,b} \in \mathbb{B}$ denote assigning SKU $i \in S$ (with quantity $q_i 
 
 ---
 
-## 6. Node 2: Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate (`v0.3.0` — `FEAT-005` & `FEAT-006`)
+## 6. Node 2: Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate (`v0.3.0` — `LOG-FEAT-005` & `LOG-FEAT-006`)
 
-`customs.py` implements the DHL cross-border customs brokerage boundary as two strictly verified stages feeding `OrderLifecycleFSM` (`SLOTTED` -> `CUSTOMS_CLEARED` / `HOLD_CUSTOMS`) and `DuckDBAuditStore`:
+`customs.py` implements the Node 2 (Cross-Border Customs) brokerage boundary as two strictly verified stages feeding `OrderLifecycleFSM` (`SLOTTED` -> `CUSTOMS_CLEARED` / `HOLD_CUSTOMS`) and `DuckDBAuditStore`:
 
-1. **Semantic + Deterministic HS/TARIC Taxonomy Mapper (`FEAT-005`):**
+1. **Semantic + Deterministic HS/TARIC Taxonomy Mapper (`LOG-FEAT-005`):**
    - `DEFAULT_HS_TAXONOMY` provides an authoritative local `HSTaxonomyEntry` registry (`hs_code` 6–10 digits `^[0-9]{6,10}$`, 2-digit `chapter` prefix guard, `required_attributes`, `max_battery_wh`, `prohibited_destinations`, and `requires_export_license`) covering electronics & lithium batteries (Ch. 85), textiles & apparel (Ch. 61–62), foodstuffs/coffee/tea/supplements (Ch. 09, 21), cosmetics & industrial chemicals (Ch. 33, 38), and dual-use/restricted optics & ICs (Ch. 85, 90).
    - `map_customs_taxonomy_deterministic(...)` scores each `CustomsProductInput` via normalized keyword/token matching, singular/Levenshtein fuzzy tolerance, deterministic description attribute extraction (`battery_wh`, `un_code`, fiber percentages), and chapter attribute-signature alignment. It emits a strictly descending top-K `CustomsMappingResult` (`DEFAULT_CUSTOMS_TOP_K=3`) and enforces both minimum confidence (`DEFAULT_CUSTOMS_CONFIDENCE_THRESHOLD=0.75`) and ambiguity margin (`DEFAULT_CUSTOMS_AMBIGUITY_MARGIN=0.08`) before selecting a candidate.
    - Ambiguous or low-confidence lines optionally delegate to `run_customs_mapping_cegis(...)` (`CEGISOrchestrator` on `PipelineNode.CUSTOMS_TAXONOMY`), whose symbolic gate blocks hallucinated tariff codes (`UNKNOWN_HS_CODE:*`), line-ID drift (`LINE_ID_MISMATCH:*`), and low confidence (`LOW_MAPPING_CONFIDENCE:*`), logging every repair iteration into `DuckDBAuditStore` and failing closed when `max_iters` is exhausted.
-2. **Z3 SMT Customs Compliance Gate (`FEAT-006`):**
+2. **Z3 SMT Customs Compliance Gate (`LOG-FEAT-006`):**
    - `verify_customs_z3(...)` encodes every declaration line and shipment-level monetary/weight conservation invariant into `z3.Solver(unsat_core=True)` using exact `Decimal` -> `z3.RealVal` rational arithmetic (zero binary float drift). Merchant `product.attributes` strictly override LLM-extracted attributes so untrusted proposals cannot mask known non-compliant values.
    - Iterative assumption removal extracts the complete, deterministic sorted `unsat_core()` across all violated rules and pairs it with concise human-readable `violations` inside `CustomsComplianceVerdict`.
    - `evaluate_customs_clearance(...)` (pure sync) and `evaluate_customs_clearance_async(...)` (with optional `ProposalClient` CEGIS fallback) wire mapping, `verify_customs_z3(...)`, `synthesize_customs_event(...)`, `apply_customs_event(...)`, and append-only `DuckDBAuditStore` audit logging into a single fail-closed `CustomsClearanceReport`.
@@ -220,7 +223,7 @@ flowchart LR
     Gate -.->|"AuditRecord"| Audit
 ```
 
-### 6.2 Z3 Compliance Constraint Encoding Table (`FEAT-006`)
+### 6.2 Z3 Compliance Constraint Encoding Table (`LOG-FEAT-006`)
 
 Let $L$ be the sorted set of declaration lines (`line_id`), $R$ be the authoritative `HSTaxonomyEntry` registry, $w_\ell, v_\ell \in \mathbb{Q}$ be exact `z3.RealVal` net weight (kg) and FX-converted line value in EUR derived from `Decimal`, and $T_{\text{dm}} \in \mathbb{Q}_{\ge 0}$ be the corridor *de minimis* threshold in EUR.
 
@@ -239,13 +242,13 @@ Let $L$ be the sorted set of declaration lines (`line_id`), $R$ be the authorita
 
 ---
 
-## 7. Node 3: Linehaul, PUDO & Returns Orchestration (`v0.4.0` — `FEAT-007`)
+## 7. Node 3: Linehaul, PUDO & Returns Orchestration (`v0.4.0` — `LOG-FEAT-007`)
 
-`routing.py` completes the Hermes fulfillment and reverse-logistics boundary with formal Z3 graph/capability verification, deterministic multi-objective optimization, CEGIS disruption re-planning, and idempotent partner webhook progression:
+`routing.py` completes the Node 3 (Multi-Carrier Linehaul & PUDO) fulfillment and reverse-logistics boundary with formal Z3 graph/capability verification, deterministic multi-objective optimization, CEGIS disruption re-planning, and idempotent partner webhook progression:
 
 1. **Domain Contracts & Synthetic Network:**
    - Immutable `Pydantic v2` models (`CarrierLeg`, `PUDOPoint`, `ShipmentRoutingRequest`, `RouteProposal`, `RouteVerdict`, `RouteSynthesisResult`, `WebhookApplicationRecord`, `WebhookBatchResult`) enforce `frozen=True`, `extra="forbid"`, ISO country codes, positive finite weights/transit hours, and exact `Decimal` EUR monetary values (`ExactDecimal`).
-   - `build_default_hermes_network()` / `get_default_hermes_network()` provides a deterministic synthetic European network spanning 6 multi-leg linehaul carriers (`HERMES-LH`, `DHL-FREIGHT`, `DPD-EURO`, `GLS-LINE`, `UPS-EU`, `FEDEX-REG`), 30 directed hub legs, and 320 heterogeneous PUDO points across 10 hubs (`DE`, `AT`, `PL`, `NL`, `FR`, `CH`, `GB`) with varied COD, returns, weight-tier, and active-status flags.
+   - `build_default_carrier_network()` / `get_default_carrier_network()` provides a deterministic synthetic European network spanning 6 multi-leg linehaul carriers (`NORDIC-LH`, `ALPINE-FREIGHT`, `EURO-PARCEL`, `GLS-LINE`, `UPS-EU`, `FEDEX-REG`), 30 directed hub legs, and 320 heterogeneous PUDO points across 10 hubs (`DE`, `AT`, `PL`, `NL`, `FR`, `CH`, `GB`) with varied COD, returns, weight-tier, and active-status flags.
    - `apply_disruption_overrides(...)` purely transforms network state for regional hub embargoes, carrier strikes, disabled legs, or closed PUDO shops without mutating input tuples.
 2. **Z3 SMT Route Gate & Lexicographic Optimizer:**
    - `verify_route_z3(...)` encodes every selected leg, hub sequence, PUDO capability, weight cap, and exact `Decimal` -> `z3.RealVal` cumulative cost/SLA bound into `z3.Solver(unsat_core=True)`, extracting the complete sorted `unsat_core()` across all violated constraints via iterative assumption removal.
@@ -271,7 +274,7 @@ flowchart LR
     Hook -.->|"AuditRecord"| Audit
 ```
 
-### 7.2 Z3 Routing Constraint Encoding Table (`FEAT-007`)
+### 7.2 Z3 Routing Constraint Encoding Table (`LOG-FEAT-007`)
 
 Let $e_0, \dots, e_{k-1}$ be the ordered candidate legs in `RouteProposal`, $p$ be `selected_pudo_id`, $H$ be the integer-indexed hub set, $w \in \mathbb{Q}_{>0}$ be exact `z3.RealVal` parcel weight (kg), and $c_e \in \mathbb{Q}_{\ge 0}, t_e \in \mathbb{Z}_{>0}$ be exact leg cost (EUR) and transit hours.
 
@@ -292,9 +295,9 @@ Let $e_0, \dots, e_{k-1}$ be the ordered candidate legs in `RouteProposal`, $p$ 
 
 ---
 
-## 8. FastMCP `stdio` Server & End-to-End Portfolio Pipeline (`v0.4.0` — `FEAT-008`)
+## 8. FastMCP `stdio` Server & End-to-End Portfolio Pipeline (`v0.4.0` — `LOG-FEAT-008`)
 
-`mcp_server.py` exposes all three verified logistics domains over JSON-RPC `stdio` via `FastMCP` (`create_mcp_server(...)`, `main()` with `show_banner=False`) and provides a unified `run_end_to_end_order_pipeline(...)` orchestrator connecting Node 1 (Knuspr) -> Node 2 (DHL) -> Node 3 (Hermes) behind a single shared `DuckDBAuditStore`:
+`mcp_server.py` exposes all three verified logistics domains over JSON-RPC `stdio` via `FastMCP` (`create_mcp_server(...)`, `main()` with `show_banner=False`) as a **purely deterministic symbolic `Z3` verifier and optimizer** for external MCP agents (making zero outbound Ollama/LLM HTTP calls). Callers seeking local Ollama synthesis use the Python-library `CEGISOrchestrator` + `OllamaProposalClient` (`OLLAMA_URL`) directly. `mcp_server.py` also provides a unified `run_end_to_end_order_pipeline(...)` orchestrator connecting Node 1 (Warehouse Inbound) -> Node 2 (Cross-Border Customs) -> Node 3 (Multi-Carrier Linehaul & PUDO) behind a single shared `DuckDBAuditStore`:
 
 - **Fail-Closed Cross-Node Pipeline (`run_end_to_end_order_pipeline`):** Advances an order strictly through `CREATED` -> `ASN_RECEIVED` -> Node 1 (`reconcile_receiving_asn_deterministic` + `verify_slotting_z3`/`synthesize_optimal_slotting` -> `SLOTTED` or `HOLD_DISCREPANCY`) -> Node 2 (`evaluate_customs_clearance` -> `CUSTOMS_CLEARED` or `HOLD_CUSTOMS`) -> Node 3 (`verify_route_z3`/`synthesize_optimal_route` -> `LINEHAUL_IN_TRANSIT` -> `apply_partner_webhook_batch` for `AT_PUDO`, `DELIVERED`/`COD_COLLECTED`, and `RETURN_*`). Any `UNSAT` gate halts immediately without advancing downstream nodes while persisting every verdict in `DuckDBAuditStore`.
 - **Thread-Safe MCP Tool Surface (`create_mcp_server`):** Validates every tool call with strict `Pydantic v2` models, serializes per-order `OrderSnapshot` state behind `threading.Lock`, logs monotonic `AuditRecord` rows to `DuckDBAuditStore`, and returns deterministic JSON payloads.
@@ -318,10 +321,10 @@ flowchart LR
 
 | MCP Tool Name | Target Node | Symbolic Gate / Engine | Audit Persistence (`DuckDBAuditStore`) |
 | :--- | :--- | :--- | :--- |
-| `reconcile_inbound` | Node 1 (Knuspr) | `reconcile_receiving_asn_deterministic` | `PipelineNode.INBOUND_WAREHOUSE` (`SAT`/`UNSAT`) |
-| `verify_slotting` | Node 1 (Knuspr) | `verify_slotting_z3` / `synthesize_optimal_slotting` | `PipelineNode.INBOUND_WAREHOUSE` (`SAT`/`UNSAT`) |
-| `classify_customs` | Node 2 (DHL) | `evaluate_customs_clearance` (`verify_customs_z3`) | `PipelineNode.CUSTOMS_TAXONOMY` (`SAT`/`UNSAT`) |
-| `plan_delivery_route` | Node 3 (Hermes) | `verify_route_z3` / `synthesize_optimal_route` + disruption overrides | `PipelineNode.ROUTING_PUDO` (`SAT`/`UNSAT`) |
+| `reconcile_inbound` | Node 1 (Warehouse Inbound) | `reconcile_receiving_asn_deterministic` | `PipelineNode.INBOUND_WAREHOUSE` (`SAT`/`UNSAT`) |
+| `verify_slotting` | Node 1 (Warehouse Inbound) | `verify_slotting_z3` / `synthesize_optimal_slotting` | `PipelineNode.INBOUND_WAREHOUSE` (`SAT`/`UNSAT`) |
+| `classify_customs` | Node 2 (Cross-Border Customs) | `evaluate_customs_clearance` (`verify_customs_z3`) | `PipelineNode.CUSTOMS_TAXONOMY` (`SAT`/`UNSAT`) |
+| `plan_delivery_route` | Node 3 (Multi-Carrier & PUDO) | `verify_route_z3` / `synthesize_optimal_route` + disruption overrides | `PipelineNode.ROUTING_PUDO` (`SAT`/`UNSAT`) |
 | `apply_order_webhook` | Node 3 / Spine | `apply_partner_webhook_batch` (`OrderLifecycleFSM`) | `PipelineNode.ROUTING_PUDO` (`SAT`/`UNSAT` per event) |
 | `query_audit_trail` | Core Spine | `get_trace` / `get_by_order` / `list_all` | Read-only immutable audit inspection |
 | `run_order_pipeline` | Nodes 1 -> 2 -> 3 | `run_end_to_end_order_pipeline` (fail-closed cross-node) | Unified cross-node trace IDs under one `order_id` |
@@ -337,7 +340,7 @@ flowchart LR
 | **RSK-003** | Unbounded CEGIS repair loop or silent state corruption | Hard `max_iters` fail-closed guard (`ESCALATED_MANUAL`) & append-only `DuckDB` audit log | `httpx.MockTransport` convergence & persistence tests |
 | **RSK-004** | Out-of-order or duplicate partner webhooks corrupting order state | Strict DAG `ALLOWED_TRANSITIONS` table, terminal-state lock, and idempotent `event_id` deduplication | `Hypothesis` stateful FSM testing (>= 500 event sequences) |
 | **RSK-005** | Concurrent audit writes dropping rows or overwriting history | `threading.Lock` serialized transactions + `PRIMARY KEY (trace_id, iteration)` monotonic check | Multi-threaded 20-worker parallel `DuckDB` persistence test |
-| **RSK-006** | Messy receiving logs or hallucinated SKU IDs causing silent inventory drift | Normalized token/Levenshtein matcher with ambiguity margin, catalog-gated `CEGIS` fallback (`UNKNOWN_SKU_ID`, honest abstain), exact variance conservation, and fail-closed `HOLD_DISCREPANCY` FSM event | Offline Knuspr receiving log fixtures & `Hypothesis` quantity conservation tests |
+| **RSK-006** | Messy receiving logs or hallucinated SKU IDs causing silent inventory drift | Normalized token/Levenshtein matcher with ambiguity margin, catalog-gated `CEGIS` fallback (`UNKNOWN_SKU_ID`, honest abstain), exact variance conservation, and fail-closed `HOLD_DISCREPANCY` FSM event | Offline warehouse receiving log fixtures & `Hypothesis` quantity conservation tests |
 | **RSK-007** | Unsafe warehouse bin placement (thermal breach, overload, chemical/food mixing, heavy crushing fragile) | `z3.Solver(unsat_core=True)` exact `RealVal` SMT verifier enforcing all 5 slotting invariants with complete iterative `unsat_core()` label extraction | Seeded unsafe-proposal matrix & `Hypothesis` randomized warehouse slotting tests (`0.0%` false-`SAT`) |
 | **RSK-008** | Non-deterministic or stuck slotting optimization under infeasible pallets | Deterministic `z3.Optimize()` solver (sorted IDs, lexicographic tie-breaking, cross-verified by `verify_slotting_z3()`) + bounded `run_slotting_cegis()` self-repair with fail-closed `ESCALATED_MANUAL` exit | `MockTransport` CEGIS self-repair trajectories & infeasible-pallet fail-closed tests |
 | **RSK-009** | Hallucinated, structurally invalid, or ambiguous HS/TARIC tariff codes causing border rejections | Authoritative `HSTaxonomyEntry` registry (`^[0-9]{6,10}$` + 2-digit chapter guard), top-K deterministic scorer with confidence (`0.75`) and ambiguity margin (`0.08`) gates, and `run_customs_mapping_cegis()` rejecting `UNKNOWN_HS_CODE:*` | Taxonomy contract tests, ambiguous-product benchmark, and `MockTransport` CEGIS hallucination-repair tests |

@@ -1,4 +1,4 @@
-"""Verification suites for v0.3.0 Node 2 (DHL) customs mapper & Z3 gate."""
+"""Verification suites for v0.3.0 Node 2 (Customs) mapper & Z3 gate."""
 
 from __future__ import annotations
 
@@ -949,6 +949,21 @@ def test_verify_customs_z3_unsat_textile_fiber_composition_invariants() -> None:
         )
         assert ok_verdict.verdict == VerificationVerdict.SAT
         assert ok_verdict.unsat_core == ()
+
+
+def test_verify_customs_z3_duplicate_fiber_label_not_dropped() -> None:
+    # Regression: repeated fiber names sharing an unsat_core label must not drop constraints
+    dup_prod = _make_product(
+        line_id="L-DUP-COT",
+        attributes={"fiber_composition": "100% cotton, 0% cotton"},
+    )
+    verdict = verify_customs_z3(
+        [dup_prod],
+        [_make_proposal(line_id="L-DUP-COT", hs_code="6109100010")],
+    )
+    assert verdict.verdict == VerificationVerdict.UNSAT
+    assert "INVALID_FIBER_PCT:L-DUP-COT:cotton" in verdict.unsat_core
+    assert any("cotton" in msg for msg in verdict.violations)
 
 
 def test_verify_customs_z3_unsat_lithium_battery_and_un_code_invariants() -> None:

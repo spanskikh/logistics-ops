@@ -488,3 +488,38 @@ def test_build_repair_prompt_is_deterministic() -> None:
     assert "Repair attempt 2:" in repaired
     assert "- RULE_1" in repaired
     assert "- RULE_2" in repaired
+
+
+def test_cegis_config_reads_ollama_url_from_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("OLLAMA_URL", raising=False)
+    assert CEGISConfig().ollama_base_url == "http://127.0.0.1:11434"
+
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:21434")
+    assert CEGISConfig().ollama_base_url == "http://127.0.0.1:21434"
+
+    explicit = CEGISConfig(ollama_base_url="http://127.0.0.1:31434")
+    assert explicit.ollama_base_url == "http://127.0.0.1:31434"
+
+
+async def test_ollama_proposal_client_uses_env_ollama_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:21434")
+    seen_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(request.url))
+        return _ollama_ok(
+            {"bin_id": "A1", "temp_zone": "dry", "assigned_weight_kg": 1.0}
+        )
+
+    client = OllamaProposalClient(transport=httpx.MockTransport(handler))
+    raw = await client.generate(
+        prompt="test",
+        schema=_SlotProposal.model_json_schema(),
+        iteration=1,
+    )
+    assert '"bin_id":"A1"' in raw
+    assert seen_urls == ["http://127.0.0.1:21434/api/generate"]

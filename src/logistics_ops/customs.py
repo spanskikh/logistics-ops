@@ -1,4 +1,4 @@
-"""Node 2 (DHL): Cross-border customs HS/TARIC mapper and Z3 compliance gate."""
+"""Node 2 (Cross-Border Customs): HS/TARIC mapper and Z3 compliance gate."""
 
 from __future__ import annotations
 
@@ -1437,15 +1437,15 @@ def verify_customs_z3(
     solver = z3.Solver()
     solver.set(unsat_core=True)
     assumptions: list[Any] = []
-    seen_labels: set[str] = set()
+    label_vars: dict[str, Any] = {}
 
     def _track(expr: Any, label: str) -> None:
-        if label in seen_labels:
-            return
-        seen_labels.add(label)
-        lit = z3.Bool(label)
+        lit = label_vars.get(label)
+        if lit is None:
+            lit = z3.Bool(label)
+            label_vars[label] = lit
+            assumptions.append(lit)
         solver.add(z3.Implies(lit, expr))
-        assumptions.append(lit)
 
     proposals_by_line: dict[str, list[HSCandidateProposal]] = defaultdict(list)
     for prop in proposals:

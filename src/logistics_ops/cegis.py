@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -86,13 +87,18 @@ class CEGISIterationTrace(StrictDomainModel):
     diagnostics: str = ""
 
 
+def _default_ollama_base_url() -> str:
+    """Resolve Ollama base URL from OLLAMA_URL with localhost fallback."""
+    return os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
+
+
 class CEGISConfig(StrictDomainModel):
     """Configuration bounds for the CEGIS synthesis and repair loop."""
 
     max_iters: StrictInt = Field(default=3, ge=1, le=20)
     model_name: str = Field(default="qwen2.5:7b-instruct", min_length=1, max_length=128)
     ollama_base_url: str = Field(
-        default="http://127.0.0.1:11434",
+        default_factory=_default_ollama_base_url,
         min_length=1,
         max_length=256,
     )

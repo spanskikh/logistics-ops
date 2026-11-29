@@ -80,7 +80,7 @@ def _make_webhook(
         order_id=order_id,
         target_state=target_state,
         occurred_at_utc=BASE_UTC + timedelta(seconds=offset_sec),
-        source="hermes_partner_webhook",
+        source="carrier_partner_webhook",
         reason=f"Partner milestone {target_state.value}.",
     )
 
@@ -366,7 +366,7 @@ async def test_mcp_tool_classify_customs_and_plan_delivery_route() -> None:
                 "plan_delivery_route",
                 {
                     "request": sample.routing_request.model_dump(mode="json"),
-                    "disabled_carriers": ["HERMES-LH"],
+                    "disabled_carriers": ["NORDIC-LH"],
                     "priority_mode": "cost_first",
                 },
             )
@@ -376,7 +376,7 @@ async def test_mcp_tool_classify_customs_and_plan_delivery_route() -> None:
             assert all("-H1" not in lid for lid in route_opt["selected_leg_ids"])
             assert route_opt["audit_trace_id"] is not None
 
-            # 4b. plan_delivery_route verify mode UNSAT (disrupted Hermes leg)
+            # 4b. plan_delivery_route verify mode UNSAT (disrupted carrier leg)
             bad_route = RouteProposal(
                 selected_leg_ids=("LEG-PRG-LEJ-H1", "LEG-LEJ-BER-H1"),
                 selected_pudo_id="PUDO-BER-001",
@@ -387,7 +387,7 @@ async def test_mcp_tool_classify_customs_and_plan_delivery_route() -> None:
                 {
                     "request": sample.routing_request.model_dump(mode="json"),
                     "proposal": bad_route.model_dump(mode="json"),
-                    "disabled_carriers": ["HERMES-LH"],
+                    "disabled_carriers": ["NORDIC-LH"],
                 },
             )
             assert route_bad["mode"] == "verify"

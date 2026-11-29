@@ -1,4 +1,4 @@
-"""Verification suite for v0.4.0 Node 3 (Hermes) routing & returns FSM."""
+"""Verification suite for v0.4.0 Node 3 (Multi-Carrier & PUDO) routing FSM."""
 
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ from logistics_ops.models import (
     compute_payload_hash,
 )
 from logistics_ops.routing import (
-    DEFAULT_HERMES_LEGS,
-    DEFAULT_HERMES_PUDOS,
+    DEFAULT_CARRIER_LEGS,
+    DEFAULT_CARRIER_PUDOS,
     CarrierLeg,
     PUDOPoint,
     RoutePriorityMode,
@@ -37,9 +37,9 @@ from logistics_ops.routing import (
     ShipmentRoutingRequest,
     apply_disruption_overrides,
     apply_partner_webhook_batch,
-    build_default_hermes_network,
+    build_default_carrier_network,
     build_route_prompt,
-    get_default_hermes_network,
+    get_default_carrier_network,
     make_route_verifier,
     run_route_cegis,
     synthesize_optimal_route,
@@ -88,7 +88,7 @@ def _ollama_ok(raw_response: str | dict[str, Any]) -> httpx.Response:
 
 def _make_request(
     *,
-    order_id: str = "ORD-HERMES-01",
+    order_id: str = "ORD-ROUTE-01",
     origin_hub: str = "HUB-PRG",
     destination_country: str = "DE",
     parcel_weight_kg: float = 5.0,
@@ -113,7 +113,7 @@ def _mini_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
     legs = (
         CarrierLeg(
             leg_id="L-AB",
-            carrier_id="HERMES-LH",
+            carrier_id="NORDIC-LH",
             origin_hub="HUB-A",
             dest_hub="HUB-B",
             cost_eur=Decimal("4.20"),
@@ -123,7 +123,7 @@ def _mini_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
         ),
         CarrierLeg(
             leg_id="L-BC",
-            carrier_id="HERMES-LH",
+            carrier_id="NORDIC-LH",
             origin_hub="HUB-B",
             dest_hub="HUB-C",
             cost_eur=Decimal("3.40"),
@@ -153,7 +153,7 @@ def _mini_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
         ),
         CarrierLeg(
             leg_id="L-AC-FAST",
-            carrier_id="DHL-FREIGHT",
+            carrier_id="ALPINE-FREIGHT",
             origin_hub="HUB-A",
             dest_hub="HUB-C",
             cost_eur=Decimal("12.00"),
@@ -163,7 +163,7 @@ def _mini_network() -> tuple[tuple[CarrierLeg, ...], tuple[PUDOPoint, ...]]:
         ),
         CarrierLeg(
             leg_id="L-CD",
-            carrier_id="DPD-EURO",
+            carrier_id="EURO-PARCEL",
             origin_hub="HUB-C",
             dest_hub="HUB-D",
             cost_eur=Decimal("5.00"),
@@ -303,14 +303,14 @@ def _reference_route_is_valid(
 
 
 # ---------------------------------------------------------------------------
-# Section 1: Exports, Hermes Network Sanity & Disruption Overrides
+# Section 1: Exports, Carrier Network Sanity & Disruption Overrides
 # ---------------------------------------------------------------------------
 
 
 def test_v040_routing_exports_present() -> None:
     expected = (
-        "DEFAULT_HERMES_LEGS",
-        "DEFAULT_HERMES_PUDOS",
+        "DEFAULT_CARRIER_LEGS",
+        "DEFAULT_CARRIER_PUDOS",
         "CarrierLeg",
         "PUDOPoint",
         "RouteProposal",
@@ -321,9 +321,9 @@ def test_v040_routing_exports_present() -> None:
         "WebhookBatchResult",
         "apply_disruption_overrides",
         "apply_partner_webhook_batch",
-        "build_default_hermes_network",
+        "build_default_carrier_network",
         "build_route_prompt",
-        "get_default_hermes_network",
+        "get_default_carrier_network",
         "make_route_verifier",
         "run_route_cegis",
         "synthesize_optimal_route",
@@ -335,12 +335,12 @@ def test_v040_routing_exports_present() -> None:
         assert hasattr(logistics_ops, symbol)
 
 
-def test_default_hermes_network_sanity() -> None:
-    legs, pudos = get_default_hermes_network()
-    rebuilt_legs, rebuilt_pudos = build_default_hermes_network()
+def test_default_carrier_network_sanity() -> None:
+    legs, pudos = get_default_carrier_network()
+    rebuilt_legs, rebuilt_pudos = build_default_carrier_network()
 
-    assert legs == DEFAULT_HERMES_LEGS
-    assert pudos == DEFAULT_HERMES_PUDOS
+    assert legs == DEFAULT_CARRIER_LEGS
+    assert pudos == DEFAULT_CARRIER_PUDOS
     assert legs == rebuilt_legs
     assert pudos == rebuilt_pudos
 
@@ -351,11 +351,11 @@ def test_default_hermes_network_sanity() -> None:
 
     carriers = {leg.carrier_id for leg in legs}
     assert carriers == {
-        "HERMES-LH",
-        "DHL-FREIGHT",
+        "NORDIC-LH",
+        "ALPINE-FREIGHT",
         "GLS-LINE",
         "UPS-EU",
-        "DPD-EURO",
+        "EURO-PARCEL",
         "FEDEX-REG",
     }
     assert all(leg.available for leg in legs)
@@ -375,12 +375,12 @@ def test_default_hermes_network_sanity() -> None:
 
 
 def test_apply_disruption_overrides_disables_targets_immutably() -> None:
-    legs, pudos = get_default_hermes_network()
+    legs, pudos = get_default_carrier_network()
     upd_legs, upd_pudos = apply_disruption_overrides(
         legs,
         pudos,
         disabled_leg_ids=("LEG-PRG-VIE-G1",),
-        disabled_carriers=("HERMES-LH",),
+        disabled_carriers=("NORDIC-LH",),
         disabled_hubs=("HUB-AMS",),
         closed_pudo_ids=("PUDO-BER-001",),
     )
@@ -395,7 +395,7 @@ def test_apply_disruption_overrides_disables_targets_immutably() -> None:
 
     assert leg_by_id["LEG-PRG-VIE-G1"].available is False
     for leg in upd_legs:
-        if leg.carrier_id == "HERMES-LH":
+        if leg.carrier_id == "NORDIC-LH":
             assert leg.available is False
         if "HUB-AMS" in {leg.origin_hub, leg.dest_hub}:
             assert leg.available is False
@@ -417,7 +417,7 @@ def test_apply_disruption_overrides_disables_targets_immutably() -> None:
 
 
 def test_verify_route_z3_valid_multileg_sat_exact_decimal_and_sla() -> None:
-    legs, pudos = get_default_hermes_network()
+    legs, pudos = get_default_carrier_network()
     request = _make_request(
         origin_hub="HUB-PRG",
         destination_country="DE",
@@ -430,7 +430,7 @@ def test_verify_route_z3_valid_multileg_sat_exact_decimal_and_sla() -> None:
     proposal = RouteProposal(
         selected_leg_ids=("LEG-PRG-LEJ-H1", "LEG-LEJ-BER-H1"),
         selected_pudo_id="PUDO-BER-001",
-        rationale="Two-hop Hermes linehaul to Berlin PUDO.",
+        rationale="Two-hop linehaul to Berlin PUDO.",
     )
     verdict = verify_route_z3(request, legs, pudos, proposal)
 
@@ -778,7 +778,7 @@ def test_verify_route_z3_unknown_refs_multi_violation_and_validation() -> None:
 
 
 def test_synthesize_optimal_route_cost_first_vs_sla_first() -> None:
-    legs, pudos = get_default_hermes_network()
+    legs, pudos = get_default_carrier_network()
     request = _make_request(
         order_id="ORD-LON-OPT",
         origin_hub="HUB-PRG",
@@ -839,7 +839,7 @@ def test_synthesize_optimal_route_cost_first_vs_sla_first() -> None:
 
 
 def test_synthesize_optimal_route_unsat_diagnostics() -> None:
-    legs, pudos = get_default_hermes_network()
+    legs, pudos = get_default_carrier_network()
 
     # Impossible budget
     r_budget = synthesize_optimal_route(
@@ -945,7 +945,7 @@ def _random_routing_case(
     hub_count = draw(st.integers(min_value=3, max_value=5))
     hubs = tuple(f"HUB-{idx}" for idx in range(hub_count))
     countries = ("DE", "AT", "PL", "FR")
-    carriers = ("HERMES-LH", "DHL-FREIGHT", "GLS-LINE", "UPS-EU")
+    carriers = ("NORDIC-LH", "ALPINE-FREIGHT", "GLS-LINE", "UPS-EU")
 
     # Bias availability/active upward so subtle graph/cycle/budget rules trigger
     avail_strat = st.sampled_from((True, True, True, False))
@@ -1103,11 +1103,11 @@ def test_hypothesis_synthesize_optimal_route_soundness(
 
 
 async def test_run_route_cegis_disruption_replanning_converges() -> None:
-    base_legs, base_pudos = get_default_hermes_network()
+    base_legs, base_pudos = get_default_carrier_network()
     legs, pudos = apply_disruption_overrides(
         base_legs,
         base_pudos,
-        disabled_carriers=("HERMES-LH",),
+        disabled_carriers=("NORDIC-LH",),
     )
     request = _make_request(
         order_id="ORD-CEGIS-ROUTE-1",
@@ -1120,20 +1120,20 @@ async def test_run_route_cegis_disruption_replanning_converges() -> None:
         max_sla_hours=12,
     )
 
-    # Iter 1 proposes disrupted HERMES-LH legs -> UNSAT
+    # Iter 1 proposes disrupted NORDIC-LH legs -> UNSAT
     bad_json = json.dumps(
         {
             "selected_leg_ids": ["LEG-PRG-LEJ-H1", "LEG-LEJ-BER-H1"],
             "selected_pudo_id": "PUDO-BER-001",
-            "rationale": "Initial Hermes linehaul route.",
+            "rationale": "Initial carrier linehaul route.",
         }
     )
-    # Iter 2 repairs using DHL-FREIGHT alternate carrier path -> SAT
+    # Iter 2 repairs using ALPINE-FREIGHT alternate carrier path -> SAT
     good_json = json.dumps(
         {
             "selected_leg_ids": ["LEG-PRG-LEJ-D1", "LEG-LEJ-BER-D1"],
             "selected_pudo_id": "PUDO-BER-001",
-            "rationale": "Rerouted via DHL-FREIGHT after strike.",
+            "rationale": "Rerouted via ALPINE-FREIGHT after strike.",
         }
     )
 
@@ -1151,7 +1151,7 @@ async def test_run_route_cegis_disruption_replanning_converges() -> None:
             legs=legs,
             pudos=pudos,
             proposal_client=client,
-            disruption_alert="HERMES-LH corridor suspended.",
+            disruption_alert="NORDIC-LH corridor suspended.",
             audit_store=store,
             cegis_config=config,
             trace_id="trace-route-cegis-1",
@@ -1170,7 +1170,7 @@ async def test_run_route_cegis_disruption_replanning_converges() -> None:
 
         # Prompt 1 contains disruption alert; Prompt 2 injects iter-1 unsat_core
         assert len(captured) == 2
-        assert "HERMES-LH corridor suspended." in captured[0]["prompt"]
+        assert "NORDIC-LH corridor suspended." in captured[0]["prompt"]
         assert "LEG_UNAVAILABLE:LEG-PRG-LEJ-H1" in captured[1]["prompt"]
         assert "LEG_UNAVAILABLE:LEG-LEJ-BER-H1" in captured[1]["prompt"]
 
@@ -1299,7 +1299,7 @@ def _make_webhook(
         order_id=order_id,
         target_state=target_state,
         occurred_at_utc=BASE_UTC + timedelta(seconds=offset_sec),
-        source="hermes_webhook",
+        source="carrier_webhook",
         reason=f"Partner scan {target_state.value}.",
     )
 

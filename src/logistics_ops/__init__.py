@@ -66,6 +66,7 @@ from logistics_ops.mcp_server import (
     EndToEndOrderReport,
     create_mcp_server,
     run_end_to_end_order_pipeline,
+    run_offline_demo,
 )
 from logistics_ops.models import (
     VALID_ISO_COUNTRIES,
@@ -88,8 +89,8 @@ from logistics_ops.models import (
     compute_payload_hash,
 )
 from logistics_ops.routing import (
-    DEFAULT_HERMES_LEGS,
-    DEFAULT_HERMES_PUDOS,
+    DEFAULT_CARRIER_LEGS,
+    DEFAULT_CARRIER_PUDOS,
     CarrierLeg,
     PUDOPoint,
     RoutePriorityMode,
@@ -101,9 +102,9 @@ from logistics_ops.routing import (
     WebhookBatchResult,
     apply_disruption_overrides,
     apply_partner_webhook_batch,
-    build_default_hermes_network,
+    build_default_carrier_network,
     build_route_prompt,
-    get_default_hermes_network,
+    get_default_carrier_network,
     make_route_verifier,
     run_route_cegis,
     synthesize_optimal_route,
@@ -149,19 +150,19 @@ from logistics_ops.warehouse import (
     verify_slotting_z3,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.4.0"
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
     "DEFAULT_AMBIGUITY_MARGIN",
+    "DEFAULT_CARRIER_LEGS",
+    "DEFAULT_CARRIER_PUDOS",
     "DEFAULT_CUSTOMS_AMBIGUITY_MARGIN",
     "DEFAULT_CUSTOMS_CONFIDENCE_THRESHOLD",
     "DEFAULT_CUSTOMS_TOP_K",
     "DEFAULT_DE_MINIMIS_EUR",
     "DEFAULT_FALLBACK_DE_MINIMIS_EUR",
     "DEFAULT_FX_RATES_TO_EUR",
-    "DEFAULT_HERMES_LEGS",
-    "DEFAULT_HERMES_PUDOS",
     "DEFAULT_HS_TAXONOMY",
     "DEFAULT_MATCH_THRESHOLD",
     "DEFAULT_SEMANTIC_MIN_CONFIDENCE",
@@ -243,7 +244,7 @@ __all__ = [
     "apply_partner_webhook_batch",
     "apply_reconciliation_event",
     "build_customs_mapping_prompt",
-    "build_default_hermes_network",
+    "build_default_carrier_network",
     "build_repair_prompt",
     "build_route_prompt",
     "build_slotting_prompt",
@@ -254,7 +255,7 @@ __all__ = [
     "evaluate_customs_clearance_async",
     "extract_attributes_from_description",
     "get_de_minimis_threshold_eur",
-    "get_default_hermes_network",
+    "get_default_carrier_network",
     "get_default_hs_taxonomy",
     "is_terminal_state",
     "levenshtein_distance",
@@ -271,6 +272,7 @@ __all__ = [
     "replay_events",
     "run_customs_mapping_cegis",
     "run_end_to_end_order_pipeline",
+    "run_offline_demo",
     "run_route_cegis",
     "run_slotting_cegis",
     "score_hs_candidate",
