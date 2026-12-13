@@ -53,7 +53,11 @@ CLUSTER_CONTRACTS: tuple[ServiceContract, ...] = (
         llm_ram_gb=4,
         db_ram_gb=1,
         reserve_gb=4,
-        tools=("audit_policy_ruleset", "synthesize_verified_policy"),
+        tools=(
+            "audit_policy_ruleset",
+            "synthesize_verified_policy",
+            "abstract_verify_cbom_pqc_readiness",
+        ),
     ),
     ServiceContract(
         name="interview-ops",
@@ -141,7 +145,7 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
 
     assert len(MCP_TOOL_NAMES) == 7
     all_tools = [tool for svc in CLUSTER_CONTRACTS for tool in svc.tools]
-    assert len(all_tools) == len(set(all_tools)) == 19
+    assert len(all_tools) == len(set(all_tools)) == 20
 
     with DuckDBAuditStore(":memory:") as store:
         server = create_mcp_server(audit_store=store)
@@ -159,7 +163,13 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
         if svc.name == "logistics-ops":
             assert meta["project"]["version"] == "1.0.0"
             continue
-        assert meta["project"]["version"] in {"0.10.0", "0.10.1", "0.10.2", "1.0.0"}
+        assert meta["project"]["version"] in {
+            "0.10.0",
+            "0.10.1",
+            "0.10.2",
+            "1.0.0",
+            "2.0.0",
+        }
         mcp_test = candidate / "tests" / "test_mcp_contracts.py"
         if mcp_test.is_file():
             actual_tools = _extract_expected_tools_from_test(mcp_test)
