@@ -1,6 +1,6 @@
 # Architecture — `logistics-ops`
 
-> **Release Scope:** `v1.0.0` Cluster Baseline (`v0.1.0` Core Domain Spine + `v0.2.0` Node 1 Warehouse Inbound & Z3 Slotting + `v0.3.0` Node 2 Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate + `v0.4.0` Node 3 Multi-Carrier Linehaul, PUDO & Returns Orchestration + `v1.0.0` 6-Repository Cluster Promotion; `LOG-FEAT-001`..`LOG-FEAT-008`, `FEAT-013` / `CR-035`)  
+> **Release Scope:** `v2.0.0` Multi-Domain Logistics Baseline (`CR-045`) (`v0.1.0` Core Domain Spine + `v0.2.0` Node 1 Warehouse Inbound & Z3 Slotting + `v0.3.0` Node 2 Cross-Border Customs Taxonomy Mapper & Z3 Compliance Gate + `v0.4.0` Node 3 Multi-Carrier Linehaul, PUDO & Returns Orchestration + `v1.0.0` 6-Repository Cluster Promotion; `LOG-FEAT-001`..`LOG-FEAT-008`, `FEAT-013` / `CR-035`)  
 > **Reference Documents:** [PRODUCT_ROADMAP.md](PRODUCT_ROADMAP.md) · [ENGINEERING_PROFILE.md](ENGINEERING_PROFILE.md)
 
 ---
@@ -9,7 +9,7 @@
 
 `logistics-ops` exposes two intentionally separated runtime surfaces so deterministic protocol verification and optional local LLM synthesis never blur:
 
-- **Deterministic MCP Server Surface (`mcp_server.py` — 7 `FastMCP` `stdio` tools):** Acts strictly as a deterministic symbolic `Z3` verifier/optimizer, 14-state Order Lifecycle FSM, and append-only `DuckDBAuditStore` ledger for external MCP agents (`create_mcp_server(...)`, `main()`). All 7 MCP tools and `run_end_to_end_order_pipeline(...)` validate caller-supplied proposals deterministically and make **zero** outbound HTTP or LLM calls.
+- **Deterministic MCP Server Surface (`mcp_server.py` — 10 `FastMCP` `stdio` tools):** Acts strictly as a deterministic symbolic `Z3` verifier/optimizer, 14-state Order Lifecycle FSM, and append-only `DuckDBAuditStore` ledger for external MCP agents (`create_mcp_server(...)`, `main()`). All 10 MCP tools and `run_end_to_end_order_pipeline(...)` validate caller-supplied proposals deterministically and make **zero** outbound HTTP or LLM calls.
 - **Python-Library Neuro-Symbolic CEGIS Layer (`cegis.py` — `CEGISOrchestrator` + `OllamaProposalClient`):** Provides the optional bounded repair loop (`reconcile_receiving_asn`, `run_slotting_cegis`, `run_customs_mapping_cegis`, `evaluate_customs_clearance_async`, `run_route_cegis`) against local `Ollama` (`CEGISConfig.ollama_base_url` reads `OLLAMA_URL`, defaulting to `http://127.0.0.1:11434`) or offline `httpx.MockTransport`. LLM outputs are treated strictly as untrusted hypotheses gated by `Pydantic v2` and `Z3` SMT proofs (`unsat_core()`).
 - **Symbolic & Persistence Core (`Pydantic v2` + FSM + `Z3` + `DuckDB`):** Enforces immutable boundary schemas (`frozen=True`, `extra="forbid"`), finite numeric invariants, ISO country/currency codes, deterministic state transitions, SMT satisfiability proofs with `label_vars`-conjoined `unsat_core()` tracking (preventing duplicate-label constraint drops), and thread-locked `DuckDB` audit writes (`threading.Lock` + `asyncio.to_thread`).
 

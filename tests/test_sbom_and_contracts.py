@@ -143,9 +143,9 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
     )
     assert _verify_cluster_budget_z3(overloaded_hippo) == z3.unsat
 
-    assert len(MCP_TOOL_NAMES) == 7
+    assert len(MCP_TOOL_NAMES) == 10
     all_tools = [tool for svc in CLUSTER_CONTRACTS for tool in svc.tools]
-    assert len(all_tools) == len(set(all_tools)) == 20
+    assert len(all_tools) == len(set(all_tools)) == 23
 
     with DuckDBAuditStore(":memory:") as store:
         server = create_mcp_server(audit_store=store)
@@ -161,7 +161,7 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
         meta = tomllib.loads((candidate / "pyproject.toml").read_text(encoding="utf-8"))
         assert meta["project"]["requires-python"] == ">=3.12"
         if svc.name == "logistics-ops":
-            assert meta["project"]["version"] == "1.0.0"
+            assert meta["project"]["version"] == "2.0.0"
             continue
         assert meta["project"]["version"] in {
             "0.10.0",
@@ -254,8 +254,8 @@ def test_sbom_sanitizer_strips_pep610_file_refs(tmp_path: Path) -> None:
         "components": [
             {
                 "name": pkg,
-                "version": "1.0.0",
-                "purl": f"pkg:pypi/{pkg}@1.0.0",
+                "version": "2.0.0",
+                "purl": f"pkg:pypi/{pkg}@2.0.0",
                 "externalReferences": [
                     {"type": "distribution", "url": "file:///opt/local/repo"},
                     {"type": "website", "url": "https://example.org"},

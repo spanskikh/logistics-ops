@@ -150,7 +150,7 @@ from logistics_ops.warehouse import (
     verify_slotting_z3,
 )
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "ALLOWED_TRANSITIONS",

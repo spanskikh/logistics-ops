@@ -2,6 +2,15 @@
 
 All notable changes to `logistics-ops` are documented in this file.
 
+## [2.0.0] - 2026-12-13 — CR-045: Multi-Domain Logistics Architecture (Warehouse, Expedition, SCM & Common Core)
+### Added & Changed
+- **CR-045 (P1 — Common Core & Bounded Domain Engines):** Extracted fixed-point physical units, GS1 `SSCC-18`/`GTIN-14` validators, strict `Pydantic v2` models, and tracked `Z3` `QF_LIA` solver utilities into `src/logistics_ops/core/`, and implemented bounded domain engines for **Warehouse** (`domains/warehouse/`), **Expedition** (`domains/expedition/`), and **SCM** (`domains/scm/`) plus unified `DuckDB` cross-domain rollups (`analytics/cross_domain.py`).
+- **CR-045 (P2 & P3 — Formal Z3 Invariants & 10 Disjoint MCP Tools):** Encoded `LOG-WH-01..04`, `LOG-EXP-01..04`, and `LOG-SCM-01..04` with `assert_and_track()` `unsat_core()` diagnostics, preserved all `7` `v1.0.0` `FastMCP` `stdio` tools untouched, and added `3` disjoint read-only domain tools (`logistics_verify_warehouse_flow`, `logistics_verify_expedition_manifest`, `logistics_verify_scm_plan` -> `10` tools total).
+
+### Verification Evidence
+- Static & Hygiene Gates: `ruff check .` (`0` errors), `mypy --strict src tests` (`0` issues), `uv lock --offline` synced to `2.0.0`.
+- Offline Test & Property Suite: `pytest -v -m "not integration"` (`432 passed`, including `test_v2_domains.py` Z3 `SAT`/`UNSAT` `unsat_core` checks, `DuckDB` rollups, `10`-tool `FastMCP` contracts, and `Hypothesis` property invariants).
+
 ## [1.0.0] - 2026-11-29 — CR-035 (`FEAT-013`): 6-Repository Cluster Promotion & `v1.0.0` Baseline Freeze
 ### Added & Changed
 - **CR-035 (`FEAT-013`, `CAPA-011`, `CAPA-018`):** Promoted public `spanskikh/logistics-ops` as the 5th product member (`E1`) of the 6-repository `spanskikh` neuro-symbolic verification cluster (`19` disjoint `FastMCP` `stdio` tools, Hop 5 in `sandbox_init.orchestrator`, `UAT-6` & 30-case adversarial gate coverage, `rhino` `db_ram_gb=1, reserve_gb=3` budget allocation), synchronized `[project].version = "1.0.0"` and `logistics_ops.__version__ = "1.0.0"`, and aligned `README.md`, `docs/ARCHITECTURE.md`, `docs/ENGINEERING_PROFILE.md`, and `docs/PRODUCT_ROADMAP.md` to `v1.0.0` (retaining `LOG-FEAT-001..008` and `CAPA-018` 7-pillar Goal-Traceability).

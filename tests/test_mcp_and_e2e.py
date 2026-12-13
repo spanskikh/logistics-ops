@@ -195,6 +195,9 @@ def test_v040_mcp_exports_present() -> None:
         "apply_order_webhook",
         "query_audit_trail",
         "run_order_pipeline",
+        "logistics_verify_warehouse_flow",
+        "logistics_verify_expedition_manifest",
+        "logistics_verify_scm_plan",
     )
 
 

@@ -23,6 +23,18 @@ from logistics_ops.customs import (
     HSTaxonomyEntry,
     evaluate_customs_clearance,
 )
+from logistics_ops.domains.expedition import (
+    ExpeditionManifestInput,
+    verify_expedition_manifest,
+)
+from logistics_ops.domains.scm import (
+    ScmPlanInput,
+    verify_scm_plan,
+)
+from logistics_ops.domains.warehouse import (
+    WarehouseFlowInput,
+    verify_warehouse_flow,
+)
 from logistics_ops.fsm import OrderLifecycleFSM, OrderSnapshot
 from logistics_ops.models import (
     AuditRecord,
@@ -79,6 +91,9 @@ MCP_TOOL_NAMES: tuple[str, ...] = (
     "apply_order_webhook",
     "query_audit_trail",
     "run_order_pipeline",
+    "logistics_verify_warehouse_flow",
+    "logistics_verify_expedition_manifest",
+    "logistics_verify_scm_plan",
 )
 
 
@@ -801,6 +816,30 @@ def create_mcp_server(
         with state_lock:
             snapshots[pipeline_input.order_id] = report.snapshot
         return report.model_dump(mode="json")
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def logistics_verify_warehouse_flow(
+        flow: WarehouseFlowInput,
+    ) -> dict[str, Any]:
+        """Verify Warehouse Z3 invariants LOG-WH-01..04 and DuckDB metrics."""
+        verdict = verify_warehouse_flow(flow)
+        return dict(verdict.model_dump(mode="json"))
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def logistics_verify_expedition_manifest(
+        manifest: ExpeditionManifestInput,
+    ) -> dict[str, Any]:
+        """Verify Expedition Z3 invariants LOG-EXP-01..04 and DuckDB metrics."""
+        verdict = verify_expedition_manifest(manifest)
+        return dict(verdict.model_dump(mode="json"))
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    def logistics_verify_scm_plan(
+        plan: ScmPlanInput,
+    ) -> dict[str, Any]:
+        """Verify SCM Z3 invariants LOG-SCM-01..04 and DuckDB metrics."""
+        verdict = verify_scm_plan(plan)
+        return dict(verdict.model_dump(mode="json"))
 
     return mcp
 
