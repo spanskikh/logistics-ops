@@ -131,7 +131,7 @@ def audit_documentation(root: Path, require_capa_registry: bool = False) -> DocA
     for dup in (
         "DEVPROCESS.md",
         "RELEASES.md",
-        "docs/DEFECTS_AND_CAPA.md",
+        "docs/BACKLOG.md",
         "docs/releases",
     ):
         if (root / dup).exists():
