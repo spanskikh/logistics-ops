@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "logistics-ops"
-version = "2.0.0"
+version = "2.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastmcp>=2.0.0",
@@ -46,4 +46,5 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: live cluster smoke tests requiring Ollama on hippo and PostgreSQL on rhino via 127.0.0.1:15432",
+    "ac: acceptance criteria traceability marker",
 ]

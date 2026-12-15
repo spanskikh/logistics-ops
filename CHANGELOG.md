@@ -2,6 +2,19 @@
 
 All notable changes to `logistics-ops` are documented in this file.
 
+## [2.1.0] - 2026-12-14 — CR-050: Manifest-Driven Cluster Version & 28-Tool Contract Sync (`CAPA-026`, `CAPA-025`)
+### Objective & Risk Mitigated
+- **Closed Residual Risk:** Migrated `tests/test_sbom_and_contracts.py` from its legacy 5-service / `23`-tool static allowlist to stdlib-only dynamic `spanskikh/cluster_manifest.json` resolution across all `6` non-governance services (`28` disjoint tools including `telemetry-ops`) paired with a forward-compatible SemVer-floor standalone CI fallback and `@*.tool` AST decorator extraction, eliminating `sandbox-init` version lock-in and future `CAPA-025` minor-bump cascades.
+- **Traceability:** Change Request `CR-050` (`CAPA-026`, `CAPA-025`, `CAPA-020`, `CAPA-022`).
+
+### Added & Changed
+- `tests/test_sbom_and_contracts.py`: Upgraded to unified `CAPA-026` stdlib manifest loader (`_load_cluster_manifest_with_source`, `_parse_semver`, `_assert_version_compatible`, `_extract_mcp_tool_names` `@*.tool` decorator fallback, `6`-service / `28`-tool `_FALLBACK_MANIFEST` synced to `CR-050` floors) and added `@pytest.mark.ac("AC-01".."AC-03")` contract, fallback-floor, decorator AST, and fail-closed tests while preserving live `FastMCP` `10`-tool client, offline demo, and SBOM sanitizer tests.
+- `pyproject.toml`, `src/logistics_ops/__init__.py`, & `CHANGELOG.md`: Registered `"ac: acceptance criteria traceability marker"` and synchronized `CAPA-025` minor bump `2.0.0 -> 2.1.0`.
+
+### Verification Evidence
+- Static & Hygiene Gates: `ruff check src tests` (`0` errors), `mypy --strict src tests` (`0` issues).
+- Offline Test & Property Suite: `pytest -v -m "not integration"` (`435 passed, 1 deselected`, `EXIT_CODE: 0`).
+
 ## [2.0.0] - 2026-12-13 — CR-045: Multi-Domain Logistics Architecture (Warehouse, Expedition, SCM & Common Core)
 ### Added & Changed
 - **CR-045 (P1 — Common Core & Bounded Domain Engines):** Extracted fixed-point physical units, GS1 `SSCC-18`/`GTIN-14` validators, strict `Pydantic v2` models, and tracked `Z3` `QF_LIA` solver utilities into `src/logistics_ops/core/`, and implemented bounded domain engines for **Warehouse** (`domains/warehouse/`), **Expedition** (`domains/expedition/`), and **SCM** (`domains/scm/`) plus unified `DuckDB` cross-domain rollups (`analytics/cross_domain.py`).
