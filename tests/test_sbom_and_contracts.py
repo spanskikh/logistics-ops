@@ -1,4 +1,4 @@
-"""Cluster Z3 memory budget, 28-tool MCP disjointness, and CycloneDX SBOM gate."""
+"""Cluster Z3 memory budget, 32-tool MCP disjointness, and CycloneDX SBOM gate."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ _CR050_SELF_VERSION_FLOOR = "2.1.0"
 # so single-repo runs stay self-contained without depending on sandbox-init.
 _FALLBACK_MANIFEST: dict[str, Any] = {
     "schema_version": "1.0.0",
-    "total_disjoint_tools": 28,
+    "total_disjoint_tools": 32,
     "repos": {
         "sandbox-init": {
             "role": "orchestrator_mcp",
@@ -99,6 +99,16 @@ _FALLBACK_MANIFEST: dict[str, Any] = {
                 "telemetry_verify_gate_occupancy",
             ),
         },
+        "fin-ops": {
+            "role": "product_mcp",
+            "version": "0.1.0",
+            "mcp_tools": (
+                "fin_get_capital_efficiency_report",
+                "fin_replay_threshold_session",
+                "fin_verify_lob_invariants",
+                "fin_verify_workflow_rbac",
+            ),
+        },
     },
 }
 
@@ -109,6 +119,7 @@ _CLUSTER_NODE_BUDGETS: dict[str, tuple[str, int, int, int]] = {
     "hostel-ops": ("rhino", 0, 4, 3),
     "logistics-ops": ("rhino", 0, 1, 3),
     "telemetry-ops": ("rhino", 0, 1, 3),
+    "fin-ops": ("rhino", 0, 1, 3),
 }
 
 
@@ -384,7 +395,7 @@ def _extract_mcp_tool_names(mod_file: Path) -> set[str]:
 
 @pytest.mark.ac("AC-01")
 async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
-    """Verify cluster Z3 RAM budgets, 28-tool disjointness, and live 10-tool MCP."""
+    """Verify cluster Z3 RAM budgets, 32-tool disjointness, and live 10-tool MCP."""
     manifest, source = _load_cluster_manifest_with_source()
     expected_source = "live" if _DEFAULT_MANIFEST_PATH.is_file() else "fallback"
     assert source == expected_source
@@ -392,7 +403,7 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
     assert _parse_semver(sb_ver) >= (1, 0, 0)
 
     contracts = _build_cluster_contracts(manifest)
-    assert len(contracts) == 6
+    assert len(contracts) == 7
     assert _verify_cluster_budget_z3(contracts) == z3.sat
 
     overloaded_rhino = (
@@ -411,7 +422,7 @@ async def test_cross_cluster_z3_budget_and_seven_tool_disjointness() -> None:
     assert isinstance(expected_total, int)
     assert len(MCP_TOOL_NAMES) == 10
     all_tools = [tool for svc in contracts for tool in svc.tools]
-    assert len(all_tools) == len(set(all_tools)) == expected_total == 28
+    assert len(all_tools) == len(set(all_tools)) == expected_total == 32
 
     with DuckDBAuditStore(":memory:") as store:
         server = create_mcp_server(audit_store=store)
@@ -456,13 +467,13 @@ def test_cluster_manifest_standalone_fallback_parity(
     fallback, fb_source = _load_cluster_manifest_with_source()
     assert fb_source == "fallback"
     assert fallback["schema_version"] == "1.0.0"
-    assert fallback["total_disjoint_tools"] == 28
+    assert fallback["total_disjoint_tools"] == 32
     contracts = _build_cluster_contracts(fallback)
-    assert len(contracts) == 6
+    assert len(contracts) == 7
     assert _verify_cluster_budget_z3(contracts) == z3.sat
 
     all_tools = [tool for svc in contracts for tool in svc.tools]
-    assert len(all_tools) == len(set(all_tools)) == 28
+    assert len(all_tools) == len(set(all_tools)) == 32
 
     fb_sb_ver = str(fallback["repos"]["sandbox-init"]["version"])
     assert _parse_semver(fb_sb_ver) >= (1, 0, 0)
@@ -481,7 +492,7 @@ def test_cluster_manifest_standalone_fallback_parity(
         json.dumps(
             {
                 "schema_version": "1.0.0",
-                "total_disjoint_tools": 28,
+                "total_disjoint_tools": 32,
                 "repos": bumped_repos,
             }
         ),
@@ -575,7 +586,7 @@ def test_manifest_fail_closed_and_cr050_sibling_version_sync(tmp_path: Path) -> 
         json.dumps(
             {
                 "schema_version": "1.0.0",
-                "total_disjoint_tools": 28,
+                "total_disjoint_tools": 32,
                 "repos": bad_ver_repos,
             }
         ),
@@ -594,7 +605,7 @@ def test_manifest_fail_closed_and_cr050_sibling_version_sync(tmp_path: Path) -> 
         json.dumps(
             {
                 "schema_version": "1.0.0",
-                "total_disjoint_tools": 28,
+                "total_disjoint_tools": 32,
                 "repos": missing_svc_repos,
             }
         ),
