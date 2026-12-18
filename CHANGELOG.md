@@ -2,6 +2,11 @@
 
 All notable changes to `logistics-ops` are documented in this file.
 
+## [2.2.0] - 2026-12-18 — CR-053: Product end-user workflow UIs, Z3 guards, read-only DuckDB reporting & 6-repo executive rollup (FEAT-034..037)
+### Objective & Risk Mitigated
+- **Traceability:** Change Request `CR-053` (`CAPA-025`).
+- **Summary:** Product end-user workflow UIs, Z3 guards, read-only DuckDB reporting & 6-repo executive rollup (FEAT-034..037)
+
 ## [2.1.0] - 2026-12-14 — CR-050: Manifest-Driven Cluster Version & 28-Tool Contract Sync (`CAPA-026`, `CAPA-025`)
 ### Objective & Risk Mitigated
 - **Closed Residual Risk:** Migrated `tests/test_sbom_and_contracts.py` from its legacy 5-service / `23`-tool static allowlist to stdlib-only dynamic `spanskikh/cluster_manifest.json` resolution across all `6` non-governance services (`28` disjoint tools including `telemetry-ops`) paired with a forward-compatible SemVer-floor standalone CI fallback and `@*.tool` AST decorator extraction, eliminating `sandbox-init` version lock-in and future `CAPA-025` minor-bump cascades.
